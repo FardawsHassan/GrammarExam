@@ -90,8 +90,8 @@ export function flush() {
       }
       return true;
     } catch (e) { console.warn('sync', e); return false; }
-    finally { flushing = null; }
-  })());
+    // .finally runs later, never before the assignment above, even when the queue is empty.
+  })().finally(() => { flushing = null; }));
 }
 const recent = new Map();
 export async function finish(att) {

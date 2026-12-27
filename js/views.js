@@ -1,13 +1,13 @@
 import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt } from './store.js';
 import * as C from './core.js';
-import { h, bn, clock, day, pct, newId, toast, copy, ask, busy } from './dom.js';
+import { h, bn, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
 const where = g => { const x = me.index.g[g]; return x ? `${g}, শিটের ধাপ ${bn(x.s)}, পাতা ${bn(x.p)}` : g; };
 const examTitle = x => `ধাপ ${bn(x.step)}, সেট ${x.set}, পরীক্ষা ${bn(x.exam)}`;
 const shortId = id => id.split('/').pop();
-export const counts = c => h('span.counts', h('b.w', `ভুল ${bn(c.w)}`), h('b.s', `স্কিপ ${bn(c.s)}`), h('b.r', `ঠিক ${bn(c.r)}`));
+export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${bn(c[k])}`)));
 
 // ---------- home ----------
 export function home() {
@@ -35,12 +35,15 @@ export function home() {
       const n = C.timesTaken(st, 'set:' + s.id);
       return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${bn(setItems(s).length)} প্রশ্ন, ${n ? bn(n) + ' বার দেওয়া' : 'নতুন'}`)));
     }))),
-    [1, 2, 3, 4].map(step => h('div.block.omr', h('h2', `ধাপ ${bn(step)}`, h('small', steps[step - 1])),
+    [1, 2, 3, 4].map(step => h('div.block.step', h('h2', `ধাপ ${bn(step)}`, h('small', steps[step - 1])),
       ['A', 'B', 'C'].map(set => h('div.line', h('div.set', h('b', 'সেট ' + set), h('small', setNote[set])),
         h('div.cells', me.index.exams.filter(x => x.step === step && x.set === set).map(cell)))))));
 }
 
 // ---------- a question with its answer explained ----------
+/** Notes pack several examples into one line with " · "; each one gets its own line here. */
+const noteLines = n => n.map(x => { const p = x.split(' · '); return p.length > 1 ? h('ul', p.map(t => h('li', t))) : h('p', x); });
+const lookBtn = () => h('button.btn.small', { type: 'button', title: 'লেখার আকার ও রং', 'aria-label': 'লেখার আকার ও রং', onclick: () => lookDialog() }, 'অ+');
 export function solved(q, pick, { no, open } = {}) {
   const res = pick === undefined ? null : !pick ? 's' : pick === q.a ? 'r' : 'w';
   const c = me.state.q[q.id];
@@ -55,7 +58,7 @@ export function solved(q, pick, { no, open } = {}) {
         right ? h('em', mine ? 'তোমার উত্তর, সঠিক' : 'সঠিক') : mine && h('em', 'তোমার উত্তর'));
     })),
     q.w && h('p.why', q.w),
-    q.n?.length > 0 && h('div.note', q.n.map(x => h('p', x))),
+    q.n?.length > 0 && h('details.note', { open: res !== 'r' }, h('summary', 'নিয়মটা মনে রাখো'), noteLines(q.n)),
     open !== false && h('a.sheet', { href: '#/lesson/' + q.g }, `শিটে দেখো: ${where(q.g)}`));
 }
 
@@ -65,7 +68,7 @@ function runner({ key, kind, title, qs, back }) {
   const picks = d.picks;
   let last = Date.now(), over = false;
   const save = () => { if (!over) draft.set(key, { picks, ms: d.ms, at: Date.now() }); };
-  const time = h('span.time', clock(d.ms)), done = h('span');
+  const time = h('span.time', clock(d.ms)), done = h('span'), prog = h('i');
   const tick = setInterval(() => {
     if (!root.isConnected) { clearInterval(tick); return; }
     const now = Date.now(); if (!document.hidden) d.ms += Math.min(now - last, 2000); last = now;
@@ -74,7 +77,7 @@ function runner({ key, kind, title, qs, back }) {
   const map = h('div.map', qs.map((q, i) => h('button.bub', { type: 'button', 'aria-label': `প্রশ্ন ${bn(i + 1)}`, onclick: () => { root.classList.remove('mapopen'); document.getElementById('q-' + q.id).scrollIntoView({ block: 'start' }); } }, bn(i + 1))));
   const sync = () => {
     const n = Object.keys(picks).length;
-    done.textContent = `${bn(n)}/${bn(qs.length)}`;
+    done.textContent = `${bn(n)}/${bn(qs.length)}`; prog.style.width = n / qs.length * 100 + '%';
     qs.forEach((q, i) => map.children[i].classList.toggle('on', !!picks[q.id]));
   };
   const submit = busy(async () => {
@@ -89,9 +92,9 @@ function runner({ key, kind, title, qs, back }) {
   });
   const root = h('section.exam',
     h('div.bar', h('a.back', { href: '#/' + (back || ''), 'aria-label': 'ফিরে যাও, উত্তর জমা থাকবে' }, 'বের হও'), h('b', title), time,
-      h('button.btn.small.mapbtn', { type: 'button', onclick: () => root.classList.toggle('mapopen') }, done), h('button.btn.main.small', { type: 'button', onclick: submit }, 'জমা দাও')),
+      h('button.btn.small.mapbtn', { type: 'button', onclick: () => root.classList.toggle('mapopen') }, done), lookBtn(), h('button.btn.main.small', { type: 'button', onclick: submit }, 'জমা দাও'), h('div.prog', { 'aria-hidden': 'true' }, prog)),
     h('div.paper',
-      h('div.list', qs.map((q, i) => h('fieldset.q', { id: 'q-' + q.id },
+      h('div.list', h('p.crumb.phone', title), qs.map((q, i) => h('fieldset.q', { id: 'q-' + q.id },
         h('legend', h('span.no', bn(i + 1)), h('span.id', shortId(q.id)), q.s && q.s !== 'নতুন' && h('span.src', q.s)),
         h('p.text', q.q),
         h('div.opts', q.o.map((o, k) => {
@@ -160,7 +163,7 @@ export async function practice(only) {
   if (d.pos >= qs.length) d.pos = qs.length - 1;
   show();
   return h('section.practice', h('div.bar', h('a.back', { href: '#/' }, 'বের হও'), h('b', 'দুর্বলতার প্র্যাকটিস'), count,
-    h('button.btn.small', { type: 'button', onclick: end }, 'এখানেই শেষ')), box);
+    lookBtn(), h('button.btn.small', { type: 'button', onclick: end }, 'এখানেই শেষ')), box);
 }
 
 // ---------- result ----------
@@ -169,25 +172,27 @@ export async function result(id) {
   if (!a) return missing('এই রেজাল্টটা পাওয়া যায়নি।');
   const qs = await questions(a.items.map(i => i.id));
   const by = new Map(a.items.map(i => [i.id, i]));
-  const list = h('div.list'), bad = qs.filter(q => by.get(q.id).res !== 'r');
+  const list = h('div.list'), has = r => qs.filter(q => by.get(q.id).res === r), wrong = has('w'), skip = has('s');
   const nth = new Map(a.items.map((it, i) => [it.id, i + 1]));
-  const fill = all => list.replaceChildren(...(all ? qs : bad).map(q => solved(q, by.get(q.id).pick, { no: nth.get(q.id) })));
-  const tab = (label, all) => h('button.tab', { type: 'button', 'aria-pressed': String(!all === bad.length > 0), onclick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill(all); } }, label);
+  const fill = some => list.replaceChildren(...some.map(q => solved(q, by.get(q.id).pick, { no: nth.get(q.id) })));
+  const first = wrong.length ? wrong : skip.length ? skip : qs;
+  const tab = (label, some) => some.length > 0 && h('button.tab', { type: 'button', 'aria-pressed': String(some === first), onclick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill(some); } }, label);
   const topics = {};
   for (const it of a.items) { const t = (topics[ruleName(it.g)[0]] ||= { n: 0, bad: 0 }); t.n++; if (it.res !== 'r') t.bad++; }
   const worst = Object.entries(topics).filter(([, t]) => t.bad).sort((x, y) => y[1].bad - x[1].bad).slice(0, 5);
   const again = a.kind === 'exam' ? 'exam/' + a.key : a.kind === 'set' ? 'set/' + a.key.slice(4) : null;
   const n = again ? C.timesTaken(me.state, a.key) : 0;
-  const tabs = h('div.tabs', tab(`ভুল ও স্কিপ (${bn(bad.length)})`, false), tab(`সব (${bn(qs.length)})`, true));
-  fill(!bad.length);
+  const tabs = h('div.tabs', tab(`ভুল (${bn(wrong.length)})`, wrong), tab(`স্কিপ (${bn(skip.length)})`, skip), tab(`সব (${bn(qs.length)})`, qs));
+  fill(first);
   const wrongG = [...new Set(a.items.filter(i => i.res !== 'r').map(i => i.g))];
   return h('section.result',
-    h('p.crumb', a.title, n > 1 && ` (এ পর্যন্ত ${bn(n)} বার দেওয়া)`),
-    h('h1', `${bn(a.total)}টির মধ্যে ${bn(a.ok)}টি ঠিক`),
-    h('p.sum', h('b.w', `ভুল ${bn(a.wrong)}`), h('b.s', `স্কিপ ${bn(a.skip)}`), h('span', `সময় ${clock(a.ms)}`), h('span', day(a.at))),
-    h('div.strip', { 'aria-hidden': 'true' }, a.items.map(i => h('i.' + i.res))),
-    worst.length > 0 && h('div.block', h('h2', 'যেখানে বেশি ভুল'), h('ul.plain', worst.map(([t, x]) => h('li', h('b', t), ` ${bn(x.n)}টির মধ্যে ${bn(x.bad)}টি`)))),
-    h('div.row', wrongG.length > 0 && h('a.btn.main', { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'এই ভুলগুলো প্র্যাকটিস করো'), again && h('a.btn', { href: '#/' + again }, 'আবার পরীক্ষা দাও')),
+    h('div.score',
+      h('p.crumb', a.title, n > 1 && ` (এ পর্যন্ত ${bn(n)} বার দেওয়া)`),
+      h('h1', `${bn(a.total)}টির মধ্যে ${bn(a.ok)}টি ঠিক`),
+      h('div.meter', { 'aria-hidden': 'true' }, [['r', a.ok], ['w', a.wrong], ['s', a.skip]].map(([k, x]) => x > 0 && h('i.' + k, { style: `flex:${x}` }))),
+      h('div.stats', h('b.r', `ঠিক ${bn(a.ok)}`), h('b.w', `ভুল ${bn(a.wrong)}`), h('b.s', `স্কিপ ${bn(a.skip)}`), h('span', `সময় ${clock(a.ms)}`), h('span', day(a.at))),
+      h('div.row', wrongG.length > 0 && h('a.btn.main', { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'এই ভুলগুলো প্র্যাকটিস করো'), again && h('a.btn', { href: '#/' + again }, 'আবার পরীক্ষা দাও'))),
+    worst.length > 0 && h('div.block', h('h2', 'যেখানে বেশি ভুল বা স্কিপ'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${bn(x.n)}টির মধ্যে ${bn(x.bad)}টি`))))),
     tabs, list);
 }
 
@@ -242,7 +247,7 @@ export function historyPage(state = me.state, own = true) {
   const seen = {}, rows = state.h.map(x => ({ ...x, nth: (seen[x.key] = (seen[x.key] || 0) + 1) })).reverse();
   const s = C.summary(state);
   return h('section', own && h('h1', `${bn(s.attempts)}টি পরীক্ষা দেওয়া হয়েছে`),
-    h('p.sum', h('b.r', `ঠিক ${bn(s.ok)}`), h('b.w', `ভুল ${bn(s.wrong)}`), h('b.s', `স্কিপ ${bn(s.skip)}`)),
+    h('p.counts', h('b.r', `ঠিক ${bn(s.ok)}`), h('b.w', `ভুল ${bn(s.wrong)}`), h('b.s', `স্কিপ ${bn(s.skip)}`)),
     h('ul.rows', rows.map(x => h('li', h('a', { href: '#/result/' + x.id }, h('b', x.title, x.kind !== 'practice' && x.nth > 1 && ` (${bn(x.nth)} নম্বর বার)`),
       h('span', `${day(x.at)}, সময় ${clock(x.ms)}`), h('span.counts', h('b.w', `ভুল ${bn(x.wrong)}`), h('b.s', `স্কিপ ${bn(x.skip)}`), h('b.r', `ঠিক ${bn(x.ok)}/${bn(x.total)}`)))))));
 }

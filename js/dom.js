@@ -43,6 +43,20 @@ export function ask(title, body, yes, no = 'ফিরে যাও') {
     document.body.append(d); d.showModal();
   });
 }
+/** Text size and colours, kept on this device. extra: more buttons for the last row. */
+export function lookDialog(...extra) {
+  const look = document.documentElement.dataset;
+  const pick = (key, label, options) => h('fieldset.pick', h('legend', label), h('div', options.map(([value, text]) => h('label',
+    h('input', { type: 'radio', name: key, value, checked: (look[key] || '') === value, onchange: () => {
+      if (value) look[key] = value; else delete look[key];
+      try { localStorage.setItem('gx:look', JSON.stringify({ ...look })); } catch { /* storage blocked: lasts until reload */ }
+    } }), h('span', text)))));
+  const d = h('dialog', { onclose: () => d.remove() }, h('form', { method: 'dialog' }, h('h2', 'সেটিংস'),
+    pick('size', 'লেখার আকার', [['s', 'ছোট'], ['', 'মাঝারি'], ['l', 'বড়'], ['xl', 'অনেক বড়']]),
+    pick('theme', 'রং', [['', 'ডিভাইসের মতো'], ['light', 'হালকা'], ['dark', 'গাঢ়']]),
+    h('div.row', h('button.btn.main', 'ঠিক আছে'), ...extra)));
+  document.body.append(d); d.showModal();
+}
 /** Disables a button while its work runs and shows any error. */
 export const busy = fn => async e => {
   const b = e.currentTarget; if (b.disabled) return; b.disabled = true;

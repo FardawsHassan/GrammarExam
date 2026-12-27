@@ -1,7 +1,7 @@
 import * as api from './backend.js';
 import { me, start, flush, forget, refreshSets } from './store.js';
 import * as V from './views.js';
-import { h, busy, explain } from './dom.js';
+import { h, busy, explain, lookDialog } from './dom.js';
 
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let ready = false, turn = 0;
@@ -18,7 +18,7 @@ const routes = {
 function drawNav(on) {
   const link = (p, t) => h('a', { href: '#/' + p, 'aria-current': on === p ? 'page' : null }, t);
   nav.replaceChildren(link('', 'পরীক্ষা'), link('weak', 'দুর্বলতা'), link('history', 'হিস্টোরি'), me.admin ? link('admin', 'অ্যাডমিন') : '',
-    h('button.link', { type: 'button', onclick: busy(async () => { await forget(); await api.signOut(); }) }, 'লগআউট'));
+    h('button.link', { type: 'button', onclick: () => lookDialog(h('button.btn', { type: 'button', onclick: busy(async e => { const d = e.currentTarget.closest('dialog'); await forget(); await api.signOut(); d.close(); }) }, 'লগআউট')) }, 'সেটিংস'));
 }
 
 async function render() {
