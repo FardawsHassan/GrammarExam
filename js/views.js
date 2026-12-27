@@ -20,7 +20,7 @@ export function home() {
     return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${bn(x.n)} প্রশ্ন, ${n ? bn(n) + ' বার দেওয়া' : 'এখনো দেওয়া হয়নি'}` },
       h('i.bub', bn(x.exam)), h('span', n ? `${bn(n)} বার, ${pct(b, 1)}` : `${bn(x.n)} প্রশ্ন`));
   };
-  const setNote = { A: 'পুরো শিট একবার', B: 'পুরো শিট আরেকবার', C: 'ভার্সিটির বিগত প্রশ্ন' };
+  const setNote = { A: 'পুরো শিট একবার', B: 'পুরো শিট আরেকবার', C: 'বাড়তি প্রশ্ন' };
   const steps = ['সবচেয়ে জরুরি', 'জরুরি', 'মাঝারি', 'সময় থাকলে'];
   return h('section',
     unsent().length > 0 && h('p.notice', `${bn(unsent().length)}টি রেজাল্ট এখনো অনলাইনে জমা হয়নি, এই ডিভাইসে আছে। `,

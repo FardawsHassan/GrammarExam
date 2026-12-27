@@ -127,8 +127,8 @@ export function pickFor(g, state, index, used, sameRule) {
   const seen = id => state.q[id];
   const free = ids => ids.filter(id => !used.has(id));
   const own = free([g, ...index.g[g].e]);
-  const setC = id => (id[1] === 'C' ? 0 : 1);
-  const fresh = own.filter(id => !seen(id)).sort((a, b) => (isSheetId(b) - isSheetId(a)) || setC(a) - setC(b));
+  const setNo = id => 'ABC'.indexOf(id[1]); // set A holds the best question of each rule
+  const fresh = own.filter(id => !seen(id)).sort((a, b) => (isSheetId(b) - isSheetId(a)) || setNo(a) - setNo(b));
   if (fresh.length) return fresh[0];
   if (sameRule) {
     const near = free(sameRule(index.g[g].r)).filter(id => !seen(id));
