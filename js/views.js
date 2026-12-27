@@ -57,7 +57,7 @@ export function solved(q, pick, { no, open } = {}) {
       return h('li' + (right ? '.right' : '') + (mine && !right ? '.mine' : ''), h('i.bub', L), h('span', o),
         right ? h('em', mine ? 'তোমার উত্তর, সঠিক' : 'সঠিক') : mine && h('em', 'তোমার উত্তর'));
     })),
-    q.w && h('p.why', q.w),
+    q.w && h('p.why', h('b', 'কারণ: '), q.w),
     q.n?.length > 0 && h('details.note', { open: res !== 'r' }, h('summary', 'নিয়মটা মনে রাখো'), noteLines(q.n)),
     open !== false && h('a.sheet', { href: '#/lesson/' + q.g }, `শিটে দেখো: ${where(q.g)}`));
 }

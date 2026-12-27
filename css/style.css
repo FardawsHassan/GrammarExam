@@ -98,18 +98,21 @@ section > .tabs { margin-top: 2rem; }
 .tab:hover { color: var(--pen); }
 .tab[aria-pressed=true] { background: var(--pen-tint); border-color: var(--pen); color: var(--pen); }
 
-/* questions */
+/* questions
+   Reading order is set by size, weight and brightness together:
+   1 the question, 2 the right answer (then the reader's own), 3 the reason, 4 the rule note, 5 numbers, source, link, other options. */
 .q { min-width: 0; }
 .q + .q, .list > * + * { margin-top: 1rem; }
-.q legend, .q header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: 0; color: var(--soft); font-size: .9375rem; }
+.q legend, .q header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: 0; color: var(--soft); font-size: .875rem; }
 /* A floated legend lays out like a normal block, so exam and result questions space the same. */
 .q legend { float: left; width: 100%; }
 .q legend + * { clear: both; }
-.no { font-weight: 600; font-size: 1.1875rem; color: var(--ink); }
+.no { font-weight: 600; font-size: 1rem; }
+.q .tag { font-size: .875rem; }
 .id { font-variant-numeric: tabular-nums; }
-.text { font-size: 1.25rem; line-height: 1.6; font-weight: 500; padding: .5rem 0 .9rem; overflow-wrap: anywhere; }
+.text { font-size: 1.375rem; line-height: 1.5; font-weight: 600; padding: .5rem 0 1.1rem; overflow-wrap: anywhere; }
 .opts { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-.opts label, .opts li, .opt { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; font: 400 1.125rem/1.5 var(--bn); min-width: 0; }
+.opts label, .opts li, .opt { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; font: 400 1.0625rem/1.5 var(--bn); min-width: 0; }
 .opts span { min-width: 0; overflow-wrap: anywhere; }
 .opts label, .opt { cursor: pointer; }
 .opt { background: none; color: inherit; text-align: left; }
@@ -119,20 +122,24 @@ section > .tabs { margin-top: 2rem; }
 .opts input:checked + .bub, .map .on { background: var(--pen); border-color: var(--pen); color: var(--pen-ink); }
 .opts label:has(input:focus-visible) { outline: 3px solid var(--pen); outline-offset: 2px; }
 .solved .opts { grid-template-columns: 1fr; gap: .25rem; }
-.solved .opts li { padding: .35rem .75rem; border-color: transparent; }
-.opts em { font-style: normal; font-weight: 600; font-size: .9375rem; margin-left: auto; text-align: right; flex: none; max-width: 45%; }
-.solved .opts .right { background: var(--right-tint); } .right em { color: var(--right); } .right .bub { background: var(--right); border-color: var(--right); color: var(--card); }
-.solved .opts .mine { background: var(--wrong-tint); } .mine em { color: var(--wrong); } .mine .bub { background: var(--wrong); border-color: var(--wrong); color: var(--card); }
-.why { margin-top: 1rem; font-size: 1.125rem; }
-.note { margin-top: 1rem; padding: .75rem 1rem; background: var(--sunk); border-radius: 8px; }
-.note summary { cursor: pointer; font-weight: 600; color: var(--pen); }
-.note summary + *, .note > * + * { margin-top: .5rem; }
+.solved .opts li { padding: .2rem .75rem; border-color: transparent; font-size: 1rem; color: var(--soft); }
+.solved .opts .bub { width: 1.75rem; height: 1.75rem; font-size: .875rem; color: var(--soft); border-color: var(--line); }
+.solved .opts .right, .solved .opts .mine { padding-block: .5rem; color: var(--ink); }
+.solved .opts .right { font-size: 1.125rem; font-weight: 600; }
+.opts em { font-style: normal; font-weight: 600; font-size: .875rem; margin-left: auto; text-align: right; flex: none; max-width: 45%; }
+.solved .opts .right { background: var(--right-tint); } .right em { color: var(--right); } .solved .opts .right .bub { background: var(--right); border-color: var(--right); color: var(--card); }
+.solved .opts .mine { background: var(--wrong-tint); } .mine em { color: var(--wrong); } .solved .opts .mine .bub { background: var(--wrong); border-color: var(--wrong); color: var(--card); }
+.why { margin-top: 1.1rem; font-size: 1.0625rem; font-weight: 500; }
+.why b { color: var(--right); }
+.note { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--line); font-size: .9375rem; line-height: 1.65; color: var(--soft); }
+.note summary { cursor: pointer; font-weight: 600; }
+.note > * + * { margin-top: .4rem; }
 .note li { padding-left: 1rem; text-indent: -1rem; }
 .note li::before { content: '•'; color: var(--soft); display: inline-block; width: 1rem; text-indent: 0; }
-.sheet { display: inline-block; margin-top: 1rem; font-size: 1rem; }
+.sheet { display: inline-block; margin-top: .9rem; font-size: .875rem; }
 /* A question opened inside a list or another card needs no card of its own. */
 .rows .q, .block .q { background: none; border: 0; padding: .25rem 0 1rem; }
-.rows .note summary { display: list-item; padding: 0; color: var(--pen); }
+.rows .note summary { display: list-item; padding: 0; color: inherit; }
 .rows .sheet { display: inline-block; padding: 0; color: var(--pen); text-decoration: underline; }
 
 /* exam */
@@ -142,6 +149,8 @@ section > .tabs { margin-top: 2rem; }
 .bar > b { flex: 1; min-width: 0; line-height: 1.4; }
 .time { font-variant-numeric: tabular-nums; }
 .bar .back, .bar .btn, .bar span { white-space: nowrap; }
+.bar { font-size: 1rem; } .bar .back { color: var(--soft); }
+.bar .btn:not(.main) { border-color: var(--line); color: var(--soft); font-weight: 500; }
 .prog { position: absolute; inset: auto 0 -2px; height: 3px; }
 .prog i { display: block; height: 100%; width: 0; background: var(--pen); border-radius: 2px; }
 .phone { display: none; }
@@ -221,7 +230,7 @@ dialog p { margin: .5rem 0 1.25rem; }
 @media (max-width: 560px) {
   .pair, .opts { grid-template-columns: 1fr; }
   .bar { gap: 8px; } .bar .btn { padding: 8px; }
-  .solved .opts li { flex-wrap: wrap; } .solved .opts li span { flex: 1; } .solved .opts em { flex: 1 0 100%; max-width: none; text-align: left; margin: -.4rem 0 0; padding-left: 2.75rem; }
+  .solved .opts li { flex-wrap: wrap; } .solved .opts li span { flex: 1; } .solved .opts em { flex: 1 0 100%; max-width: none; text-align: left; margin: -.4rem 0 0; padding-left: 2.5rem; }
   .btn.main:not(.small) { width: 100%; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
