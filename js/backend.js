@@ -1,0 +1,59 @@
+// Every Firebase call lives here. All collections start with gx_ and nothing else is read or written.
+import { firebaseConfig } from './config.js';
+import {
+  initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
+  getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
+} from './vendor/firebase.js';
+import { applyAttempt, summary } from './core.js';
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const read = async (...path) => { const s = await getDoc(doc(db, ...path)); return s.exists() ? s.data() : null; };
+const parse = d => (d ? JSON.parse(d.data) : null);
+
+export const onUser = cb => onAuthStateChanged(auth, u => cb(u && { uid: u.uid, email: u.email, name: u.displayName || u.email }));
+export const signIn = () => signInWithPopup(auth, new GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' }));
+export const signOut = () => fbSignOut(auth);
+
+/** Only the admin may read gx_admin, so a successful read is the answer. */
+export async function isAdmin() {
+  try { await getDoc(doc(db, 'gx_admin', 'check')); return true; }
+  catch (e) { if (e.code === 'permission-denied') return false; throw e; }
+}
+
+export const getUser = uid => read('gx_users', uid);
+export const createUser = (u, approved) => setDoc(doc(db, 'gx_users', u.uid), { email: u.email, name: u.name, approved, createdAt: serverTimestamp() });
+export const setApproved = (uid, approved) => updateDoc(doc(db, 'gx_users', uid), { approved });
+export const listUsers = async () => (await getDocs(collection(db, 'gx_users'))).docs.map(d => ({ uid: d.id, ...d.data() }));
+export const listProgress = async () => Object.fromEntries((await getDocs(collection(db, 'gx_progress'))).docs.map(d => [d.id, d.data()]));
+
+export const getVersion = async () => (await read('gx_content', 'meta'))?.version || 0;
+export const getContent = async id => parse(await read('gx_content', id));
+export async function putContent({ version, docs }, onStep) {
+  const ids = Object.keys(docs); let n = 0;
+  for (const id of ids) { await setDoc(doc(db, 'gx_content', id), { data: JSON.stringify(docs[id]) }); onStep(++n, ids.length); }
+  await setDoc(doc(db, 'gx_content', 'meta'), { version }); // last, so readers never see half an upload
+}
+
+export const loadState = async uid => parse(await read('gx_state', uid));
+export const getAttempt = async id => parse(await read('gx_attempts', id));
+
+/** Saves one attempt with the running counts, all or nothing. Returns the new counts. */
+export const saveAttempt = (uid, att) => runTransaction(db, async tx => {
+  const ref = doc(db, 'gx_state', uid);
+  const snap = await tx.get(ref);
+  const before = snap.exists() ? JSON.parse(snap.data().data) : null;
+  if (before?.h.some(h => h.id === att.id)) return before;
+  const after = applyAttempt(before, att);
+  tx.set(ref, { data: JSON.stringify(after), updatedAt: serverTimestamp() });
+  tx.set(doc(db, 'gx_progress', uid), summary(after));
+  tx.set(doc(db, 'gx_attempts', att.id), { uid, data: JSON.stringify(att), createdAt: serverTimestamp() });
+  return after;
+});
+
+export const listSets = async uid => (await getDocs(query(collection(db, 'gx_sets'), where('uid', '==', uid)))).docs
+  .map(d => ({ id: d.id, ...JSON.parse(d.data().data) })).sort((a, b) => b.at - a.at);
+export const getSet = async id => { const d = await read('gx_sets', id); return d && { id, ...JSON.parse(d.data) }; };
+export const createSet = (uid, id, set) => setDoc(doc(db, 'gx_sets', id), { uid, data: JSON.stringify(set), createdAt: serverTimestamp() });
+export const deleteSet = id => deleteDoc(doc(db, 'gx_sets', id));

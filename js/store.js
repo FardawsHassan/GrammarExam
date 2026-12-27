@@ -1,0 +1,126 @@
+// The signed-in user's data, and question lookup with a cache on the device.
+import * as api from './backend.js';
+import { applyAttempt, docFor, emptyState, sheetDocId } from './core.js';
+
+export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
+
+// ---------- device cache (IndexedDB; the site still works without it) ----------
+const open = () => new Promise((ok, no) => {
+  const r = indexedDB.open('gx', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('c');
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+const idb = async (mode, fn) => {
+  try {
+    const db = await open();
+    return await new Promise((ok, no) => { const r = fn(db.transaction('c', mode).objectStore('c')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  } catch { return undefined; }
+};
+const mem = new Map();
+export async function content(id) {
+  const key = me.version + ':' + id;
+  if (!mem.has(key)) mem.set(key, (async () => {
+    const hit = await idb('readonly', s => s.get(key));
+    if (hit) return hit;
+    const fresh = await api.getContent(id);
+    if (!fresh) throw new Error('প্রশ্ন পাওয়া যায়নি (' + id + ')');
+    idb('readwrite', s => s.put(fresh, key));
+    return fresh;
+  })().catch(e => { mem.delete(key); throw e; }));
+  return mem.get(key);
+}
+export async function forget() { mem.clear(); await idb('readwrite', s => s.clear()); }
+
+// ---------- questions ----------
+/** Questions in the order asked. An id like "<set>/N1" belongs to a custom set. */
+export async function questions(ids) {
+  const need = new Set(), setIds = new Set();
+  for (const id of ids) { if (id.includes('/')) setIds.add(id.split('/')[0]); else { const d = docFor(id, me.index); if (d) need.add(d); } }
+  const map = new Map();
+  await Promise.all([...need].map(async d => { for (const q of await content(d)) map.set(q.id, q); }));
+  await Promise.all([...setIds].map(async sid => {
+    const s = me.sets.find(x => x.id === sid) || await api.getSet(sid);
+    for (const q of s?.extra || []) map.set(sid + '/' + q.id, { ...q, id: sid + '/' + q.id });
+  }));
+  return ids.map(id => map.get(id)).filter(Boolean);
+}
+let setsAt = 0;
+/** Picks up sets the admin added while the page was open. */
+export async function refreshSets() {
+  if (Date.now() - setsAt < 60000) return;
+  try { me.sets = await api.listSets(me.user.uid); setsAt = Date.now(); } catch { /* keep the old list */ }
+}
+export const setItems = s => [...s.items, ...s.extra.map(q => s.id + '/' + q.id)];
+export async function sheetRule(g) {
+  const r = me.index.g[g].r;
+  const ids = Object.keys(me.index.g).filter(k => me.index.g[k].r === r);
+  const docs = [...new Set(ids.map(sheetDocId))];
+  const all = (await Promise.all(docs.map(content))).flat();
+  return all.filter(q => ids.includes(q.id));
+}
+
+// ---------- local drafts and unsent results ----------
+const ls = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+const uk = k => `gx:${me.user.uid}:${k}`;
+export const draft = {
+  get: key => ls.get(uk('d:' + key), null),
+  set: (key, d) => ls.set(uk('d:' + key), d),
+  del: key => ls.del(uk('d:' + key)),
+  all() {
+    const p = uk('d:'), out = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(p)) out.push({ key: k.slice(p.length), ...ls.get(k, {}) }); } } catch { /* ignore */ }
+    return out.sort((a, b) => b.at - a.at);
+  },
+};
+
+export const unsent = () => ls.get(uk('queue'), []);
+let flushing = null;
+export function flush() {
+  return (flushing ||= (async () => {
+    try {
+      for (let q = unsent(); q.length; q = unsent()) {
+        const saved = await api.saveAttempt(me.user.uid, q[0]);
+        const rest = unsent().filter(a => a.id !== q[0].id);
+        ls.set(uk('queue'), rest);
+        me.state = rest.reduce((s, a) => applyAttempt(s, a), saved);
+      }
+      return true;
+    } catch (e) { console.warn('sync', e); return false; }
+    finally { flushing = null; }
+  })());
+}
+const recent = new Map();
+export async function finish(att) {
+  ls.set(uk('queue'), [...unsent(), att]);
+  me.state = applyAttempt(me.state, att);
+  recent.set(att.id, att);
+  return flush();
+}
+export async function attempt(id) {
+  if (!recent.has(id)) {
+    const a = unsent().find(x => x.id === id) || await api.getAttempt(id);
+    if (!a) return null;
+    recent.set(id, a);
+  }
+  return recent.get(id);
+}
+
+export async function start(user) {
+  Object.assign(me, { user, admin: false, state: emptyState(), sets: [], index: null, version: 0 });
+  recent.clear();
+  const [admin, rec] = await Promise.all([api.isAdmin(), api.getUser(user.uid)]);
+  me.admin = admin;
+  if (!rec) await api.createUser(user, admin);
+  if (!admin && !rec?.approved) return 'pending';
+  const [version, state, sets] = await Promise.all([api.getVersion(), api.loadState(user.uid), api.listSets(user.uid)]);
+  me.version = version; me.sets = sets; setsAt = Date.now();
+  me.state = unsent().reduce((s, a) => applyAttempt(s, a), state || emptyState());
+  if (!version) return 'empty';
+  me.index = await content('index');
+  flush();
+  return 'ready';
+}
