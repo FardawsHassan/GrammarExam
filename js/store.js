@@ -1,6 +1,6 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=1b04357f8a';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=1b04357f8a';
+import * as api from './backend.js?v=df8f020b49';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=df8f020b49';
 
 export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
 

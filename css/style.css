@@ -42,9 +42,9 @@ ul, ol { list-style: none; padding: 0; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .crumb { color: var(--soft); }
 /* Helper sentences stay small so that titles and exam numbers are seen first. */
-.hint, .due p, .bytopic p, .personal p { color: var(--soft); font-size: .875rem; line-height: 1.55; }
+.hint, .bytopic p, .personal p { color: var(--soft); font-size: .875rem; line-height: 1.55; }
 h1 + .hint { margin-top: .25rem; }
-.block, .q, .score, .due, .door, .empty { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; }
+.block, .q, .score, .door, .empty { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; }
 
 /* menu */
 #nav { position: fixed; inset: auto 0 0; z-index: 5; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
@@ -71,7 +71,6 @@ h1 + .hint { margin-top: .25rem; }
 .bub { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--soft); background: none; color: var(--ink); font: 600 1rem/1 var(--bn); padding: 0; }
 
 /* home */
-.due { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
 .block > * + * { margin-top: .75rem; }
 .p1 { --p: var(--p1); --pt: var(--p1-tint); } .p2 { --p: var(--p2); --pt: var(--p2-tint); } .p3 { --p: var(--p3); --pt: var(--p3-tint); } .p4 { --p: var(--p4); --pt: var(--p4-tint); }
 .step > h2 { font-size: 1.375rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
@@ -246,7 +245,7 @@ dialog p { margin: .5rem 0 1.25rem; }
   html { scroll-padding-top: 5rem; }
   h1, .score > h1 { font-size: 1.4375rem; }
   main { padding: 1rem .75rem 2rem; }
-  .block, .q, .score, .due { padding: 1rem; }
+  .block, .q, .score { padding: 1rem; }
   .paper { grid-template-columns: minmax(0, 1fr); }
   .phone { display: block; } .bar > b { display: none; } .bar .back { margin-right: auto; }
   /* The bar must stay on one line, so it stops growing with the reader's text size. */

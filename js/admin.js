@@ -1,8 +1,8 @@
-import * as api from './backend.js?v=1b04357f8a';
-import { me, forget, setItems } from './store.js?v=1b04357f8a';
-import { buildContent, emptyState, newTitle, timesTaken } from './core.js?v=1b04357f8a';
-import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=1b04357f8a';
-import { weakPage, fullHistoryView, codeBox, missing } from './views.js?v=1b04357f8a';
+import * as api from './backend.js?v=df8f020b49';
+import { me, forget, setItems } from './store.js?v=df8f020b49';
+import { buildContent, emptyState, newTitle, timesTaken } from './core.js?v=df8f020b49';
+import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=df8f020b49';
+import { weakPage, fullHistoryView, codeBox, missing } from './views.js?v=df8f020b49';
 
 export function uploadBox() {
   const input = h('input', { type: 'file', accept: '.json', multiple: true, id: 'files' }), out = h('p', { 'aria-live': 'polite' });

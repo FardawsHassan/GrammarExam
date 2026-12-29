@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=1b04357f8a';
-import * as C from './core.js?v=1b04357f8a';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=1b04357f8a';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=df8f020b49';
+import * as C from './core.js?v=df8f020b49';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=df8f020b49';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
@@ -23,15 +23,15 @@ const press = e => e.currentTarget.parentNode.querySelectorAll('button').forEach
 
 // ---------- home ----------
 export function home() {
-  const st = me.state, weak = C.weakList(st).length, drafts = draft.all().filter(d => !d.ids || d.key === 'practice' || Object.keys(d.picks).length);
-  const nameOf = key => { const x = me.index.exams.find(e => e.key === key); return x ? examTitle(x) : me.sets.find(s => 'set:' + s.id === key)?.title || (key === 'practice' ? PRACTICE : drafts.find(d => d.key === key)?.title || ''); };
-  const pathOf = key => key === 'practice' ? 'practice' : /^(set|topic):/.test(key) ? key.replace(':', '/') : 'exam/' + key;
+  const st = me.state;
   const best = key => { const a = C.live(st).filter(x => x.key === key); return a.length ? Math.max(...a.map(x => x.ok / x.total)) : null; };
   const again = () => window.dispatchEvent(new Event('hashchange'));
+  /** A started exam shows how far it is; opening it goes on from there. */
+  const status = (key, size, n) => { const k = Object.keys(draft.get(key)?.picks || {}).length; return k ? `${k}/${size} done` : n ? `${plural(n, 'time')}, ${pct(best(key), 1)}` : `${size} Qs`; };
   const cell = x => {
-    const n = C.timesTaken(st, x.key), b = best(x.key);
+    const n = C.timesTaken(st, x.key);
     return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${plural(x.n, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
-      h('i.bub', x.exam), h('span', n ? `${plural(n, 'time')}, ${pct(b, 1)}` : `${x.n} Qs`));
+      h('i.bub', x.exam), h('span', status(x.key, x.n, n)));
   };
   const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions' };
   const line = (step, set) => {
@@ -50,7 +50,7 @@ export function home() {
     const part = s => {
       const key = 'set:' + s.id, n = C.timesTaken(st, key), size = setItems(s).length;
       return h('a.cell' + (n ? '.done' : ''), { href: '#/set/' + s.id, 'aria-label': `${s.title}, ${plural(size, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
-        h('i.bub', s.auto.part), h('span', n ? `${plural(n, 'time')}, ${pct(best(key), 1)}` : `${size} Qs`));
+        h('i.bub', s.auto.part), h('span', status(key, size, n)));
     };
     const all = p.sets.length > 0 && p.sets.every(s => C.timesTaken(st, 'set:' + s.id));
     return h('div.line.personal' + (all ? '.done' : p.sets.length ? '' : '.later'), h('div.set', h('b', 'Personalized exam'), p.sets.length > 0 && h('small', all ? 'Completed' : 'Your weak rules')),
@@ -63,17 +63,11 @@ export function home() {
   return h('section',
     unsent().length > 0 && h('p.notice', `${plural(unsent().length, 'result')} এখনো online-এ save হয়নি, এই device-এ আছে। `,
       h('button.link', { onclick: busy(async () => { toast(await flush() ? 'Result saved' : 'এখনো internet পাওয়া যাচ্ছে না', false); window.dispatchEvent(new Event('hashchange')); }) }, 'Try again')),
-    h('div.due',
-      h('div', h('h1', weak ? plural(weak, 'weak rule') : 'Start your first exam'),
-        h('p', weak ? 'যেগুলো সবচেয়ে বেশি ভুল হচ্ছে, সেখান থেকে 20টা question।' : 'Sheet 1, Set A দিয়ে শুরু করো। ভুলগুলো এখানে জমা থাকবে।')),
-      weak ? h('a.btn.main', { href: '#/practice' }, 'Start practice') : h('a.btn.main', { href: '#/exam/1A-1' }, 'Start exam')),
-    drafts.length > 0 && h('div.block', h('h2', 'In progress'), h('ul.rows', drafts.map(d => nameOf(d.key) && h('li',
-      h('a', { href: '#/' + pathOf(d.key) }, h('b', nameOf(d.key)), h('span', `${Object.keys(d.picks || {}).length} answered`)))))),
+    h('div.block.bytopic', h('div', h('h2', 'Exam by topic'), h('p', 'Voice, Narration, Article… যে topic চাও, শুধু সেটার exam দাও।')), h('a.btn', { href: '#/topics' }, 'Choose topics')),
     given.length > 0 && h('div.block', h('h2', 'Made for you'), h('ul.rows', given.map(s => {
       const n = C.timesTaken(st, 'set:' + s.id);
       return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'new'}`)));
     }))),
-    h('div.block.bytopic', h('div', h('h2', 'Exam by topic'), h('p', 'Voice, Narration, Article… যে topic চাও, শুধু সেটার exam দাও।')), h('a.btn', { href: '#/topics' }, 'Choose topics')),
     [1, 2, 3, 4].map(step => h('div.block.step.p' + step, h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
       line(step, 'A'), personal(step),
       h('details.more', h('summary', 'More practice: Set B, Set C'), line(step, 'B'), line(step, 'C')))));
@@ -216,7 +210,9 @@ export function topicsPage() {
     go('topic/' + id);
   };
   drawSheets(); draw();
+  const open = draft.all().filter(d => d.key.startsWith('topic:') && Object.keys(d.picks).length);
   return h('section.topics-page', h('h1', 'Exam by topic'), h('p.hint', 'এক বা একাধিক topic বেছে নাও। যে question আগে দাওনি, সেগুলো আগে আসবে।'),
+    open.length > 0 && h('div.block', h('h2', 'In progress'), h('ul.rows', open.map(d => h('li', h('a', { href: '#/' + d.key.replace(':', '/') }, h('b', d.title), h('span', `${Object.keys(d.picks).length}/${d.ids.length} done`)))))),
     h('div.block', h('fieldset.pick', h('legend', 'Sheet'), sheetBox),
       h('fieldset.pick', h('legend', 'Questions'), h('div', [10, 20, 30, 50, 100, 150, 200, 250, 300, Infinity].map(n => chip('radio', 't-size', n === Infinity ? 'All' : String(n), n === size, () => { size = n; sync(); })))),
       kind),
