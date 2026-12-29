@@ -211,16 +211,26 @@ export function buildPersonal(missed, index, seed, size = 100) {
 
 // ---------- an exam on chosen topics ----------
 
-/** The grammar topics in sheet order with their sheet numbers. step: 1 to 4, or 0 for every sheet. */
-export function topicList(index, step = 0) {
+/** The grammar topics in sheet order with their sheet numbers. steps: the chosen sheets, none means every sheet. */
+export function topicList(index, steps = []) {
   const by = new Map();
   for (const [g, x] of Object.entries(index.g)) {
-    if (step && x.s !== step) continue;
+    if (steps.length && !steps.includes(x.s)) continue;
     const t = index.rules[x.r][0];
     if (!by.has(t)) by.set(t, { topic: t, gs: [], n: 0 });
     const row = by.get(t); row.gs.push(g); row.n += 1 + x.e.length;
   }
   return [...by.values()];
+}
+/** A topic counts as finished once every number of it in the chosen sheets, or at least in Sheets 1 and 2, has been asked. */
+export function topicDone(state, index, topic, gs) {
+  const asked = list => list.length > 0 && list.every(g => state.g[g]);
+  return asked(gs) || asked(Object.keys(index.g).filter(g => index.g[g].s <= 2 && index.rules[index.g[g].r][0] === topic));
+}
+/** Questions of the given sheet numbers that were missed or skipped before, the least repaired first. */
+export function weakOf(state, gs) {
+  const want = new Set(gs), left = c => misses(c) - c.r;
+  return weakQuestions(state).filter(x => want.has(x.g) && !x.id.includes('/')).sort((a, b) => left(b) - left(a)).map(x => x.id);
 }
 /** Questions for the given sheet numbers, spread over as many numbers as possible. The least asked come first.
     Set A is used after C and B, so a topic exam does not spoil the main exams. */
@@ -253,6 +263,50 @@ export function weakReport(name, state, index, max = 60) {
     L.push(`${x.g} | ${topic} > ${rule} | ভুল ${x.w}, স্কিপ ${x.s}, ঠিক ${x.r} | ভুল হয়েছে: ${missed.join(', ')}${right.length ? ` | ঠিক হয়েছে: ${right.join(', ')}` : ''}`);
   }
   L.push('', ...CLAUDE_GUIDE);
+  return L.join('\n');
+}
+
+// ---------- one user's complete history, for the admin ----------
+
+/** Every answer ever given, by sheet number: {g, w, s, r, q: {questionId: [{res, pick, at}]}}. Most missed first. */
+export function historyLog(atts) {
+  const by = {};
+  for (const a of atts) for (const it of a.items) {
+    const x = (by[it.g] ||= { g: it.g, w: 0, s: 0, r: 0, q: {} });
+    x[it.res]++; (x.q[it.id] ||= []).push({ res: it.res, pick: it.pick, at: a.at });
+  }
+  return Object.values(by).sort((a, b) => misses(b) - misses(a) || a.r - b.r || +a.g.slice(1) - +b.g.slice(1));
+}
+/** The whole history as text for Claude. atts: oldest first, titles ready. extra: the questions written for this user, by id. */
+export function historyReport(name, atts, index, extra = new Map()) {
+  const sum = k => atts.reduce((n, a) => n + a[k], 0);
+  const date = t => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(t);
+  const L = [`[GX হিস্টোরি] ${name}`,
+    `পরীক্ষা ${atts.length}টি, প্রশ্ন ${sum('total')}টি: ঠিক ${sum('ok')}, ভুল ${sum('wrong')}, স্কিপ ${sum('skip')}। reset করা সেটের ফলও এতে আছে।`, '',
+    '== পরীক্ষা, পুরোনো থেকে নতুন ==',
+    ...atts.map((a, i) => `${i + 1}. ${date(a.at)} | ${a.title} | ঠিক ${a.ok}/${a.total}, ভুল ${a.wrong}, স্কিপ ${a.skip} | ${Math.round(a.ms / 60000)} মিনিট${a.old ? ' | reset করা' : ''}`), '',
+    '== প্রতিটি প্রশ্ন, নিয়ম ধরে, সবচেয়ে বেশি ভুল আগে ==',
+    'চিহ্ন: R = ঠিক, S = স্কিপ, a/b/c/d = ভুল করে ওটা বেছেছিল। একই প্রশ্ন কয়েকবার দিলে পরপর লেখা: 1A12:b,S,R'];
+  const groups = new Map(), own = new Map(); // own: questions written for this user, called X1, X2...
+  for (const x of historyLog(atts)) {
+    const r = index.g[x.g]?.r ?? -1;
+    if (!groups.has(r)) groups.set(r, { w: 0, s: 0, r: 0, rows: [] });
+    const y = groups.get(r); y.w += x.w; y.s += x.s; y.r += x.r;
+    y.rows.push(`${x.g} | ` + Object.entries(x.q).map(([id, list]) => {
+      if (id.includes('/') && !own.has(id)) own.set(id, 'X' + (own.size + 1));
+      return `${own.get(id) || id}:${list.map(o => (o.res === 'r' ? 'R' : o.res === 's' ? 'S' : o.pick)).join(',')}`;
+    }).join(' '));
+  }
+  for (const [r, y] of [...groups].sort((a, b) => misses(b[1]) - misses(a[1])))
+    L.push('', `# ${(index.rules[r] || ['?', '?']).join(' > ')} | ভুল ${y.w}, স্কিপ ${y.s}, ঠিক ${y.r}`, ...y.rows);
+  if (own.size) {
+    L.push('', '== আলাদা করে বানানো প্রশ্ন ==');
+    for (const [id, x] of own) { const q = extra.get(id); L.push(q ? `${x} (${q.g}) ${q.q}\n${q.o.map((o, i) => (LETTERS[i] === q.a ? '*' : '') + o).join(' | ')}` : `${x}: প্রশ্নটা মুছে ফেলা হয়েছে`); }
+  }
+  L.push('', '--- Claude-এর জন্য ---',
+    'উপরে একজন ইউজারের পুরো হিস্টোরি। G = শিটের নিয়মের নম্বর, 1A12-এর মতো নম্বর = পরীক্ষার প্রশ্ন। প্রজেক্টের english-mcq/00-guide.md ও zip থেকে প্রশ্নগুলো পাবে।',
+    '১) বিশ্লেষণ করো: কোন topic ও নিয়ম সবচেয়ে দুর্বল, কোন ভুল option বারবার বাছছে আর কেন, কোনটা স্কিপ করছে, আগের চেয়ে ভালো না খারাপ হচ্ছে।',
+    ...CLAUDE_GUIDE.slice(3));
   return L.join('\n');
 }
 

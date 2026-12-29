@@ -1,6 +1,6 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=9e6c7206d0';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=9e6c7206d0';
+import * as api from './backend.js?v=1b04357f8a';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=1b04357f8a';
 
 export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
 
@@ -108,6 +108,18 @@ export async function attempt(id) {
     recent.set(id, a);
   }
   return recent.get(id);
+}
+
+/** Every finished exam of one user with all its answers, oldest first. Sets that were reset are included.
+    A saved result never changes, so it is kept on this device after the first read. */
+export async function fullHistory(state) {
+  const out = [];
+  for (let i = 0; i < state.h.length; i += 20) out.push(...await Promise.all(state.h.slice(i, i + 20).map(async row => {
+    let a = await idb('readonly', s => s.get('att:' + row.id));
+    if (!a) { a = await attempt(row.id); if (a) idb('readwrite', s => s.put(a, 'att:' + row.id)); }
+    return { ...row, items: a?.items || [] };
+  })));
+  return out;
 }
 
 // ---------- the personalized exam of a sheet ----------

@@ -41,6 +41,9 @@ a { color: var(--pen); text-underline-offset: .2em; }
 ul, ol { list-style: none; padding: 0; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .crumb { color: var(--soft); }
+/* Helper sentences stay small so that titles and exam numbers are seen first. */
+.hint, .due p, .bytopic p, .personal p { color: var(--soft); font-size: .875rem; line-height: 1.55; }
+h1 + .hint { margin-top: .25rem; }
 .block, .q, .score, .due, .door, .empty { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; }
 
 /* menu */
@@ -69,26 +72,27 @@ ul, ol { list-style: none; padding: 0; }
 
 /* home */
 .due { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
-.due p { color: var(--soft); }
 .block > * + * { margin-top: .75rem; }
 .p1 { --p: var(--p1); --pt: var(--p1-tint); } .p2 { --p: var(--p2); --pt: var(--p2-tint); } .p3 { --p: var(--p3); --pt: var(--p3-tint); } .p4 { --p: var(--p4); --pt: var(--p4-tint); }
-.step > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
-.step > h2 small { margin: 0; padding: .15rem .7rem; border-radius: 6px; background: var(--pt); color: var(--p); font-size: .9375rem; font-weight: 600; }
+.step > h2 { font-size: 1.375rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.step > h2 small { margin: 0; padding: .15rem .7rem; border-radius: 6px; background: var(--pt); color: var(--p); font-size: .8125rem; font-weight: 600; }
 .step .line { display: grid; grid-template-columns: 10.5rem 1fr; gap: 1rem; align-items: center; border-top: 1px solid var(--line); padding-top: .75rem; }
-.set small { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.5; }
+.set small { display: block; color: var(--soft); font-size: .8125rem; line-height: 1.5; }
 .cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
-.cell { display: grid; justify-items: center; gap: .25rem; padding: .6rem .25rem; border-radius: 8px; background: var(--sunk); text-decoration: none; color: var(--soft); font-size: .875rem; line-height: 1.4; text-align: center; }
-.cell .bub { border: 0; font-size: 1.25rem; height: 1.75rem; }
+.cell { display: grid; justify-items: center; gap: .25rem; padding: .6rem .25rem; border-radius: 8px; background: var(--sunk); text-decoration: none; color: var(--soft); font-size: .8125rem; line-height: 1.4; text-align: center; }
+.cell .bub { border: 0; font-size: 1.5rem; height: 2rem; }
 .cell:hover { background: var(--pen-tint); }
 .cell.done { background: var(--right-tint); color: var(--right); }
 .cell.done .bub { color: var(--right); }
 .cell.done:hover { box-shadow: inset 0 0 0 1.5px var(--right); }
 .line.done .set small { color: var(--right); font-weight: 600; }
-.personal p { color: var(--soft); font-size: 1rem; line-height: 1.6; } .personal .cells + p { margin-top: .6rem; } .personal p .btn { margin-left: .35rem; }
-.reset { font-size: .9375rem; line-height: 1.5; color: var(--soft); } .reset:hover { color: var(--wrong); }
-.bytopic { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 2rem; } .bytopic > * + * { margin: 0; } .bytopic p { color: var(--soft); }
-.more { border-top: 1px solid var(--line); padding-top: .75rem; }
-.more summary { cursor: pointer; color: var(--soft); } .more summary:hover { color: var(--pen); }
+/* Nothing to press here yet, so the whole line steps back. */
+.later .set b { font-size: .875rem; font-weight: 400; color: var(--soft); } .step .later { padding-top: .5rem; }
+.personal .cells + p { margin-top: .6rem; } .personal p .btn { margin-left: .35rem; }
+.reset { font-size: .8125rem; line-height: 1.5; color: var(--soft); } .reset:hover { color: var(--wrong); }
+.bytopic { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 2rem; } .bytopic > * + * { margin: 0; }
+.more { border-top: 1px solid var(--line); padding-top: .5rem; }
+.more summary { cursor: pointer; color: var(--soft); font-size: .875rem; } .more summary:hover { color: var(--pen); }
 .more .line { margin-top: .75rem; }
 
 /* choosing topics */
@@ -96,9 +100,13 @@ ul, ol { list-style: none; padding: 0; }
 .topicpick label { display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .topicpick label:hover { border-color: var(--pen); } .topicpick label:has(:checked) { background: var(--pen-tint); border-color: var(--pen); }
 .topicpick input { flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--pen); }
-.topicpick label > span:not(.counts) { flex: 1; min-width: 0; line-height: 1.45; } .topicpick small { display: block; color: var(--soft); font-size: .9375rem; }
+.topicpick label > span:not(.counts) { flex: 1; min-width: 0; line-height: 1.45; } .topicpick small { display: block; color: var(--soft); font-size: .8125rem; }
 .startbar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding: .85rem 0; background: var(--bg); border-top: 1px solid var(--line); }
 .topics-page .pick { margin: 0; } .topics-page .pick + .pick { margin-top: 1rem; }
+
+.pick small { align-self: center; color: var(--soft); font-size: .875rem; }
+.full > * + * { margin-top: 1rem; }
+.asked { padding-top: .75rem; } .asked + .asked { border-top: 1px solid var(--line); } .asked p { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
 /* lists */
 .rows > li + li { border-top: 1px solid var(--line); }
@@ -126,6 +134,8 @@ section > .tabs { margin-top: 2rem; }
    Reading order is set by size, weight and brightness together:
    1 the question, 2 the right answer (then the reader's own), 3 the reason, 4 the rule note, 5 numbers, source, link, other options. */
 .q { min-width: 0; }
+/* A topic exam can hold thousands of questions; the browser skips drawing those off screen. */
+[data-page=topic] .list .q { content-visibility: auto; contain-intrinsic-size: auto 16rem; }
 .q + .q, .list > * + * { margin-top: 1rem; }
 .q legend, .q header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: 0; color: var(--soft); font-size: .875rem; }
 /* A floated legend lays out like a normal block, so exam and result questions space the same. */

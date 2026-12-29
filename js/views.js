@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet } from './store.js?v=9e6c7206d0';
-import * as C from './core.js?v=9e6c7206d0';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=9e6c7206d0';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=1b04357f8a';
+import * as C from './core.js?v=1b04357f8a';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=1b04357f8a';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
@@ -8,9 +8,18 @@ const where = g => { const x = me.index.g[g]; return x ? `${g}, Sheet ${x.s}, pa
 const examTitle = x => `Sheet ${x.step}, Set ${x.set}, Exam ${x.exam}`;
 const PRACTICE = 'Practice your weak areas';
 /** Built from the key, so attempts saved under an older wording show today's names too. */
-const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : C.newTitle(a.title); };
+export const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : C.newTitle(a.title); };
 const shortId = id => id.split('/').pop();
 export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${c[k]}`)));
+
+/** A long list, 40 rows at a time. */
+const pages = (rows, make, n = 40) => {
+  const ul = h('ul.rows'), btn = h('button.btn', { type: 'button' }, 'Show more'); let i = 0;
+  const add = () => { ul.append(...rows.slice(i, i += n).map(make)); if (i >= rows.length) btn.remove(); };
+  btn.onclick = add; const wrap = h('div', ul, btn); add(); return wrap;
+};
+/** Marks the clicked tab as the open one. */
+const press = e => e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
 
 // ---------- home ----------
 export function home() {
@@ -44,9 +53,9 @@ export function home() {
         h('i.bub', s.auto.part), h('span', n ? `${plural(n, 'time')}, ${pct(best(key), 1)}` : `${size} Qs`));
     };
     const all = p.sets.length > 0 && p.sets.every(s => C.timesTaken(st, 'set:' + s.id));
-    return h('div.line.personal' + (all ? '.done' : ''), h('div.set', h('b', 'Personalized exam'), h('small', all ? 'Completed' : 'Your weak rules')),
+    return h('div.line.personal' + (all ? '.done' : p.sets.length ? '' : '.later'), h('div.set', h('b', 'Personalized exam'), p.sets.length > 0 && h('small', all ? 'Completed' : 'Your weak rules')),
       p.sets.length ? h('div', h('div.cells', p.sets.map(part)), p.old && p.ready && p.missed > 0 && h('p', 'Set A আবার দিয়েছ। ', make('Make a new one')))
-        : !p.ready ? h('p', `Set A শেষ করলে এখানে তোমার ভুল হওয়া rule-গুলোর exam আসবে (${p.done}/${p.total} done)`)
+        : !p.ready ? h('p', `Set A শেষ হলে ভুলগুলো নিয়ে exam আসবে (${p.done}/${p.total} done)`)
           : !p.missed ? h('p', 'Set A-তে কোনো ভুল নেই।') : make('Create personalized exam'));
   };
   const given = me.sets.filter(s => !s.auto);
@@ -74,9 +83,9 @@ export function home() {
 /** Notes pack several examples into one line with " · "; each one gets its own line here. */
 const noteLines = n => n.map(x => { const p = x.split(' · '); return p.length > 1 ? h('ul', p.map(t => h('li', t))) : h('p', x); });
 const lookBtn = () => h('button.btn.small', { type: 'button', title: 'Text size and theme', 'aria-label': 'Text size and theme', onclick: () => lookDialog() }, 'Aa');
-export function solved(q, pick, { no, open } = {}) {
+export function solved(q, pick, { no, open, state = me.state } = {}) {
   const res = pick === undefined ? null : !pick ? 's' : pick === q.a ? 'r' : 'w';
-  const c = me.state.q[q.id];
+  const c = state.q[q.id];
   return h('article.q.solved' + (res ? '.' + res : ''), { id: 'q-' + q.id },
     h('header', h('span.no', no ? no : q.id), res && h('span.tag.' + res, { w: 'ভুল', s: 'স্কিপ', r: 'ঠিক' }[res]),
       no && h('span.id', shortId(q.id)), q.s && q.s !== 'নতুন' && h('span.src', q.s),
@@ -163,35 +172,54 @@ export const missing = text => h('section.empty', h('h1', text), h('a.btn', { hr
 
 // ---------- choosing topics for an exam ----------
 export function topicsPage() {
-  const chosen = new Set(), weak = {};
-  for (const x of C.weakList(me.state)) { const t = ruleName(x.g)[0]; weak[t] = (weak[t] || 0) + 1; }
-  let step = 0, size = 20;
+  const chosen = new Set(), sheets = new Set(), weak = {}; // no sheet chosen means all of them
+  for (const x of C.weakList(me.state)) (weak[ruleName(x.g)[0]] ||= []).push(x.g);
+  let size = 20, only = false, topics = [];
   const list = h('div.topicpick'), start = h('button.btn.main', { type: 'button' }), clear = h('button.link', { type: 'button', onclick: () => { chosen.clear(); draw(); } }, 'Clear');
-  const picked = () => C.topicList(me.index, step).filter(t => chosen.has(t.topic));
+  const picked = () => topics.filter(t => chosen.has(t.topic)), numbers = () => picked().flatMap(t => t.gs);
+  const chip = (type, name, text, checked, onchange) => h('label', h('input', { type, name, checked, onchange }), h('span', text));
+  const sheetBox = h('div'), kind = h('fieldset.pick');
+  const drawSheets = focus => {
+    sheetBox.replaceChildren(
+      chip('checkbox', 't-all', 'All', !sheets.size, () => { sheets.clear(); drawSheets(0); draw(); }),
+      ...[1, 2, 3, 4].map(n => chip('checkbox', 't-step', 'Sheet ' + n, sheets.has(n), () => {
+        if (!sheets.delete(n)) sheets.add(n);
+        if (sheets.size === 4) sheets.clear();
+        drawSheets(n); draw();
+      })));
+    if (focus !== undefined) sheetBox.querySelectorAll('input')[focus].focus();
+  };
   const sync = () => {
-    const rows = picked(), n = Math.min(size, rows.reduce((s, t) => s + t.n, 0));
+    // "Only weak" is offered once a chosen topic has been finished.
+    const rows = picked(), offer = rows.some(t => t.done), missed = offer ? C.weakOf(me.state, numbers()) : [];
+    if (!missed.length) only = false;
+    kind.hidden = !offer;
+    kind.replaceChildren(h('legend', 'Question type'), h('div', chip('radio', 't-kind', 'All questions', !only, () => { only = false; sync(); }),
+      missed.length ? chip('radio', 't-kind', `Only weak (${missed.length})`, only, () => { only = true; sync(); }) : h('small', 'এখানে কোনো ভুল বা স্কিপ নেই।')));
+    const n = Math.min(size, only ? missed.length : rows.reduce((x, t) => x + t.n, 0));
     start.disabled = !n; start.textContent = n ? `Start exam (${plural(n, 'question')})` : 'Choose a topic';
     clear.hidden = !rows.length;
   };
   const draw = () => {
-    list.replaceChildren(...C.topicList(me.index, step).map(t => h('label',
+    topics = C.topicList(me.index, [...sheets]).map(t => ({ ...t, done: C.topicDone(me.state, me.index, t.topic, t.gs), bad: (weak[t.topic] || []).filter(g => t.gs.includes(g)).length }));
+    list.replaceChildren(...topics.map(t => h('label',
       h('input', { type: 'checkbox', checked: chosen.has(t.topic), onchange: e => { chosen[e.target.checked ? 'add' : 'delete'](t.topic); sync(); } }),
-      h('span', h('b', t.topic), h('small', plural(t.n, 'question'))), weak[t.topic] > 0 && h('span.counts', h('b.w', `ভুল ${weak[t.topic]}`)))));
+      h('span', h('b', t.topic), h('small', plural(t.n, 'question'))),
+      h('span.counts', t.done && h('b.r', 'Completed'), t.bad > 0 && h('b.w', `ভুল ${t.bad}`)))));
     sync();
   };
-  const radios = (name, label, options, value, set) => h('fieldset.pick', h('legend', label), h('div', options.map(([v, text]) => h('label',
-    h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => { set(v); draw(); } }), h('span', text)))));
   start.onclick = () => {
-    const rows = picked(), id = newId(), names = rows.map(t => t.topic);
-    const ids = C.buildTopic(me.state, me.index, rows.flatMap(t => t.gs), size, C.hash(id));
+    const id = newId(), names = picked().map(t => t.topic);
+    const ids = only ? C.shuffle(C.weakOf(me.state, numbers()).slice(0, size), C.hash(id)) : C.buildTopic(me.state, me.index, numbers(), size, C.hash(id));
     draft.all().forEach(d => { if (d.key.startsWith('topic:') && !Object.keys(d.picks).length) draft.del(d.key); });
-    draft.set('topic:' + id, { ids, picks: {}, ms: 0, at: Date.now(), title: `Topic exam: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` });
+    draft.set('topic:' + id, { ids, picks: {}, ms: 0, at: Date.now(), title: `Topic exam${only ? ' (only weak)' : ''}: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` });
     go('topic/' + id);
   };
-  draw();
-  return h('section.topics-page', h('h1', 'Exam by topic'), h('p', 'এক বা একাধিক topic বেছে নাও। যে question আগে দাওনি, সেগুলো আগে আসবে।'),
-    h('div.block', radios('t-step', 'Sheet', [[0, 'All'], [1, 'Sheet 1'], [2, 'Sheet 2'], [3, 'Sheet 3'], [4, 'Sheet 4']], step, v => { step = v; }),
-      radios('t-size', 'Questions', [10, 20, 30, 50, 100].map(n => [n, String(n)]), size, v => { size = v; })),
+  drawSheets(); draw();
+  return h('section.topics-page', h('h1', 'Exam by topic'), h('p.hint', 'এক বা একাধিক topic বেছে নাও। যে question আগে দাওনি, সেগুলো আগে আসবে।'),
+    h('div.block', h('fieldset.pick', h('legend', 'Sheet'), sheetBox),
+      h('fieldset.pick', h('legend', 'Questions'), h('div', [10, 20, 30, 50, 100, 150, 200, 250, 300, Infinity].map(n => chip('radio', 't-size', n === Infinity ? 'All' : String(n), n === size, () => { size = n; sync(); })))),
+      kind),
     list, h('div.startbar', start, clear));
 }
 
@@ -248,7 +276,7 @@ export async function result(id) {
   const nth = new Map(a.items.map((it, i) => [it.id, i + 1]));
   const fill = some => list.replaceChildren(...some.map(q => solved(q, by.get(q.id).pick, { no: nth.get(q.id) })));
   const first = wrong.length ? wrong : skip.length ? skip : qs;
-  const tab = (label, some) => some.length > 0 && h('button.tab', { type: 'button', 'aria-pressed': String(some === first), onclick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill(some); } }, label);
+  const tab = (label, some) => some.length > 0 && h('button.tab', { type: 'button', 'aria-pressed': String(some === first), onclick: e => { press(e); fill(some); } }, label);
   const topics = {};
   for (const it of a.items) { const t = (topics[ruleName(it.g)[0]] ||= { n: 0, bad: 0 }); t.n++; if (it.res !== 'r') t.bad++; }
   const worst = Object.entries(topics).filter(([, t]) => t.bad).sort((x, y) => y[1].bad - x[1].bad).slice(0, 5);
@@ -277,20 +305,15 @@ export function weakPage(state = me.state, name = me.user.name, own = true) {
   const rules = C.weakList(state), qs = C.weakQuestions(state);
   if (!rules.length) return own ? missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা exam দাও।') : h('p', 'এই user-এর এখনো কোনো ভুল নেই।');
   const list = h('div');
-  const more = (rows, make, n = 40) => {
-    const ul = h('ul.rows'), btn = h('button.btn', { type: 'button' }, 'Show more'); let i = 0;
-    const add = () => { ul.append(...rows.slice(i, i += n).map(make)); if (i >= rows.length) btn.remove(); };
-    btn.onclick = add; const wrap = h('div', ul, btn); add(); return wrap;
-  };
   const ruleRow = x => { const [t, r] = ruleName(x.g); return h('li', h('a', { href: '#/lesson/' + x.g }, h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x))); };
   const qRow = x => {
     const body = h('div');
-    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q) : h('p', 'এই question-এর set-টা delete করা হয়েছে।')); } } },
+    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q, undefined, { state }) : h('p', 'এই question-এর set-টা delete করা হয়েছে।')); } } },
       h('summary', h('b', h('span.id', shortId(x.id))), h('span', ruleName(x.g).join(', ')), counts(x)), body);
     return h('li', det);
   };
-  const views = [() => more(rules, ruleRow), () => more(qs, qRow)];
-  const tab = (label, i) => h('button.tab', { type: 'button', 'aria-pressed': String(!i), onclick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); list.replaceChildren(views[i]()); } }, label);
+  const views = [() => pages(rules, ruleRow), () => pages(qs, qRow)];
+  const tab = (label, i) => h('button.tab', { type: 'button', 'aria-pressed': String(!i), onclick: e => { press(e); list.replaceChildren(views[i]()); } }, label);
   list.append(views[0]());
   return h('section',
     own && h('h1', plural(rules.length, 'weak rule')),
@@ -323,9 +346,35 @@ export function historyPage(state = me.state, own = true) {
   const seen = {}, rows = state.h.map(x => ({ ...x, nth: (seen[x.key + !!x.old] = (seen[x.key + !!x.old] || 0) + 1) })).reverse();
   const s = C.summary(state);
   return h('section', own && h('h1', `${plural(s.attempts, 'exam')} taken`),
-    h('p.counts', h('b.r', `ঠিক ${s.ok}`), h('b.w', `ভুল ${s.wrong}`), h('b.s', `স্কিপ ${s.skip}`)),
+    own && h('p.counts', h('b.r', `ঠিক ${s.ok}`), h('b.w', `ভুল ${s.wrong}`), h('b.s', `স্কিপ ${s.skip}`)),
     h('ul.rows', rows.map(x => h('li', h('a', { href: '#/result/' + x.id }, h('b', titleOf(x), x.kind !== 'practice' && x.nth > 1 && ` (attempt ${x.nth})`),
       h('span', `${day(x.at)}, time ${clock(x.ms)}${x.old ? ', reset' : ''}`), h('span.counts', h('b.w', `ভুল ${x.wrong}`), h('b.s', `স্কিপ ${x.skip}`), h('b.r', `ঠিক ${x.ok}/${x.total}`)))))));
+}
+
+// ---------- everything one user ever answered (admin) ----------
+export async function fullHistoryView(state, name) {
+  if (!state.h.length) return h('p', 'এখনো কোনো exam দেওয়া হয়নি।');
+  const atts = (await fullHistory(state)).map(a => ({ ...a, title: titleOf(a) })), log = C.historyLog(atts);
+  const sum = k => atts.reduce((n, a) => n + a[k], 0), asked = log.reduce((n, x) => n + Object.keys(x.q).length, 0);
+  const own = [...new Set(atts.flatMap(a => a.items.map(i => i.id)))].filter(id => id.includes('/'));
+  const text = C.historyReport(name, atts, me.index, new Map((await questions(own)).map(q => [q.id, q])));
+  const mark = o => h('b.' + o.res, { title: day(o.at) }, { w: `ভুল ${o.pick}`, s: 'স্কিপ', r: 'ঠিক' }[o.res]);
+  const row = x => {
+    const [t, r] = ruleName(x.g), body = h('div');
+    const det = h('details', { ontoggle: async () => {
+      if (!det.open || body.firstChild) return;
+      const ids = Object.keys(x.q), qs = new Map((await questions(ids)).map(q => [q.id, q]));
+      body.append(...ids.map(id => h('div.asked', x.q[id].length > 1 && h('p', `${x.q[id].length} times: `, h('span.counts', x.q[id].map(mark))),
+        qs.has(id) ? solved(qs.get(id), x.q[id].at(-1).pick, { state }) : h('p', 'এই question-এর set-টা delete করা হয়েছে।'))));
+    } }, h('summary', h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x)), body);
+    return h('li', det);
+  };
+  const box = h('div'), views = { exams: () => historyPage(state, false), questions: () => pages(log, row) };
+  const tab = (key, label) => h('button.tab', { type: 'button', 'aria-pressed': String(key === 'exams'), onclick: e => { press(e); box.replaceChildren(views[key]()); } }, label);
+  box.append(views.exams());
+  return h('div.full', h('p.counts', h('b.r', `ঠিক ${sum('ok')}`), h('b.w', `ভুল ${sum('wrong')}`), h('b.s', `স্কিপ ${sum('skip')}`)),
+    h('div.row', h('button.btn.main', { type: 'button', onclick: async () => { if (await copy(text)) toast('Copied. এবার Claude-এ paste করো।'); } }, 'Copy full history')),
+    h('div.tabs', tab('exams', `Exams (${atts.length})`), tab('questions', `Questions (${asked})`)), box);
 }
 
 // ---------- pasting a code from Claude ----------
