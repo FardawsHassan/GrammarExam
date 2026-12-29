@@ -1,7 +1,9 @@
-import * as api from './backend.js';
-import { me, start, flush, forget, refreshSets } from './store.js';
-import * as V from './views.js';
-import { h, busy, explain, lookDialog } from './dom.js';
+import * as api from './backend.js?v=c8965d8709';
+import { me, start, flush, forget, refreshSets } from './store.js?v=c8965d8709';
+import * as V from './views.js?v=c8965d8709';
+import { adminPage, adminUser, uploadBox } from './admin.js?v=c8965d8709';
+import { makerPage } from './maker.js?v=c8965d8709';
+import { h, busy, explain, lookDialog } from './dom.js?v=c8965d8709';
 
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let ready = false, turn = 0;
@@ -11,8 +13,8 @@ const routes = {
   weak: () => V.weakPage(), lesson: a => V.lesson(a), history: () => V.historyPage(),
   code: () => h('section', h('h1', 'Paste code'), h('p', 'Weak areas copy করে Claude-এ দাও। Claude যে code দেবে সেটা এখানে paste করলে তোমার জন্য আলাদা exam তৈরি হবে।'),
     V.codeBox({ uid: me.user.uid, state: me.state, onDone: s => { me.sets.unshift(s); location.hash = '#/set/' + s.id; } }, api)),
-  admin: async a => { const A = await import('./admin.js'); if (me.admin && a?.startsWith('new')) return (await import('./maker.js')).makerPage(a.split('/')[1]);
-    return me.admin ? (a ? A.adminUser(a) : A.adminPage()) : V.missing('এই page শুধু Admin-এর জন্য।'); },
+  admin: a => { if (me.admin && a?.startsWith('new')) return makerPage(a.split('/')[1]);
+    return me.admin ? (a ? adminUser(a) : adminPage()) : V.missing('এই page শুধু Admin-এর জন্য।'); },
 };
 
 function drawNav(on) {
@@ -26,7 +28,7 @@ async function render() {
   const mine = ++turn, [name, ...rest] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/');
   document.body.dataset.page = name || 'home';
   drawNav(name);
-  const slow = setTimeout(() => { if (mine === turn) main.replaceChildren(h('p.loading', 'Loading…')); }, 150);
+  const slow = setTimeout(() => { if (mine === turn) main.replaceChildren(spinner()); }, 150);
   let view;
   try { view = await (routes[name] || (() => V.missing('এই page-টা নেই।')))(rest.join('/') || undefined); }
   catch (e) { console.error(e); view = h('section.empty', h('h1', 'Page খোলা যায়নি'), h('p', explain(e)), h('button.btn.main', { type: 'button', onclick: render }, 'Try again')); }
@@ -37,6 +39,7 @@ async function render() {
 window.addEventListener('hashchange', render);
 window.addEventListener('online', () => { if (ready) flush(); });
 
+const spinner = () => h('div.loading', { role: 'status', 'aria-label': 'Loading' });
 const plain = (...kids) => { ready = false; turn++; nav.replaceChildren(); document.body.dataset.page = 'door'; main.replaceChildren(h('section.door', ...kids)); };
 const out = () => h('button.link', { type: 'button', onclick: () => api.signOut() }, 'Use another account');
 
@@ -46,12 +49,12 @@ async function enter(user) {
       h('button.btn.main', { type: 'button', onclick: busy(() => api.signIn()) }, 'Sign in with Google'));
     return;
   }
-  plain(h('p.loading', 'Loading…'));
+  plain(); main.replaceChildren(spinner());
   try {
     const s = await start(user);
     if (s === 'pending') plain(h('h1', 'Waiting for approval'), h('p', `${user.email} দিয়ে login করেছ। Admin approve করলেই exam দিতে পারবে।`),
       h('button.btn.main', { type: 'button', onclick: busy(() => enter(user)) }, 'Check again'), out());
-    else if (s === 'empty') plain(h('h1', 'No questions yet'), me.admin ? (await import('./admin.js')).uploadBox() : h('p', 'Admin question upload করলে exam শুরু করা যাবে।'), out());
+    else if (s === 'empty') plain(h('h1', 'No questions yet'), me.admin ? uploadBox() : h('p', 'Admin question upload করলে exam শুরু করা যাবে।'), out());
     else { ready = true; render(); }
   } catch (e) { console.error(e); plain(h('h1', 'Login করা যায়নি'), h('p', explain(e)), h('button.btn.main', { type: 'button', onclick: busy(() => enter(user)) }, 'Try again'), out()); }
 }

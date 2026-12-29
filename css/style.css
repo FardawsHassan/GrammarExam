@@ -36,7 +36,7 @@ b { font-weight: 600; }
 a { color: var(--pen); text-underline-offset: .2em; }
 ul, ol { list-style: none; padding: 0; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
-.crumb, .loading { color: var(--soft); }
+.crumb { color: var(--soft); }
 .block, .q, .score, .due, .door, .empty { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; }
 
 /* menu */
@@ -235,3 +235,8 @@ dialog p { margin: .5rem 0 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { #nav, .bar, .row, .tabs, .sheet { display: none; } }
+
+/* page is loading */
+.loading { width: 2.75rem; height: 2.75rem; margin: 30vh auto 0; border: 4px solid var(--line); border-top-color: var(--pen); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .loading { animation-duration: 3s; } }
