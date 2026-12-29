@@ -1,8 +1,8 @@
-import * as api from './backend.js?v=f98fbc3bb7';
-import { me, forget, setItems } from './store.js?v=f98fbc3bb7';
-import { buildContent, emptyState, timesTaken } from './core.js?v=f98fbc3bb7';
-import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=f98fbc3bb7';
-import { weakPage, historyPage, codeBox, missing } from './views.js?v=f98fbc3bb7';
+import * as api from './backend.js?v=9e6c7206d0';
+import { me, forget, setItems } from './store.js?v=9e6c7206d0';
+import { buildContent, emptyState, newTitle, timesTaken } from './core.js?v=9e6c7206d0';
+import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=9e6c7206d0';
+import { weakPage, historyPage, codeBox, missing } from './views.js?v=9e6c7206d0';
 
 export function uploadBox() {
   const input = h('input', { type: 'file', accept: '.json', multiple: true, id: 'files' }), out = h('p', { 'aria-live': 'polite' });
@@ -48,7 +48,7 @@ export async function adminUser(uid) {
     h('div.block', h('h2', 'Weak areas'), weakPage(state, u.name, false)),
     h('div.block', h('h2', 'Paste code'), h('p', `Claude-এর দেওয়া code এখানে paste করলে ${u.name}-এর home page-এ exam-টা চলে আসবে।`),
       codeBox({ uid, state, onDone: s => { if (uid === me.user.uid) me.sets.unshift(s); again(); } }, api),
-      sets.length > 0 && h('ul.rows', sets.map(s => h('li.user', h('div', h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, taken ${plural(timesTaken(state, 'set:' + s.id), 'time')}`)),
+      sets.length > 0 && h('ul.rows', sets.map(s => h('li.user', h('div', h('b', newTitle(s.title)), h('span', `${plural(setItems(s).length, 'question')}, taken ${plural(timesTaken(state, 'set:' + s.id), 'time')}`)),
         h('button.btn.small', { type: 'button', onclick: busy(async () => { if (!await ask('Delete this set?', `"${s.title}" delete করলে এর নতুন question-গুলো আর দেখা যাবে না। ভুলের count থাকবে।`, 'Delete')) return; await api.deleteSet(s.id); if (uid === me.user.uid) me.sets = me.sets.filter(x => x.id !== s.id); again(); }) }, 'Delete'))))),
     h('div.block', h('h2', 'History'), historyPage(state, false)),
     uid !== me.user.uid && h('button.btn', { type: 'button', onclick: busy(async () => { if (!await ask('Remove access?', `${u.name} আর site-এ ঢুকতে পারবে না। History থাকবে।`, 'Remove access')) return; await api.setApproved(uid, false); location.hash = '#/admin'; }) }, 'Remove access'));

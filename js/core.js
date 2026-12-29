@@ -118,7 +118,29 @@ export function summary(state) {
   return s;
 }
 
-export const timesTaken = (state, key) => state.h.filter(h => h.key === key).length;
+/** Finished exams that still count: not the ones a reader cleared by resetting their set. */
+export const live = state => state.h.filter(h => !h.old);
+export const timesTaken = (state, key) => live(state).filter(h => h.key === key).length;
+/** Takes the given attempts of a set (like "1A") out of the counts. They stay in the history, marked old. */
+export function applyReset(state, name, atts, at) {
+  const st = structuredClone(state || emptyState());
+  for (const att of atts) {
+    const row = st.h.find(h => h.id === att.id);
+    if (!row || row.old) continue;
+    row.old = true;
+    for (const it of att.items)
+      for (const [box, id] of [[st.g, it.g], [st.q, it.id]]) {
+        const c = box[id];
+        if (!c) continue;
+        c[it.res] = Math.max(0, c[it.res] - 1);
+        if (!(c.w + c.s + c.r)) delete box[id];
+      }
+  }
+  (st.z ||= {})[name] = at;
+  return st;
+}
+/** Titles saved before the exam got its present name. */
+export const newTitle = t => (t || '').replace('Personal exam', 'Personalized exam');
 
 // ---------- choosing practice questions ----------
 
@@ -159,7 +181,7 @@ export function buildPractice(state, index, { only, size = 20 } = {}) {
   return out;
 }
 
-// ---------- the personal exam after Set A ----------
+// ---------- the personalized exam after Set A ----------
 
 export const hash = text => { let n = 2166136261; for (const c of text) n = Math.imul(n ^ c.codePointAt(0), 16777619); return n >>> 0; };
 /** The same seed always gives the same order, so two devices build the same exam. */
@@ -185,6 +207,33 @@ export function buildPersonal(missed, index, seed, size = 100) {
   });
   const mixed = shuffle(groups, seed), parts = Math.max(1, Math.ceil(mixed.length * 3 / (size * 1.1)));
   return Array.from({ length: list.length ? parts : 0 }, (_, i) => shuffle(mixed.filter((_, k) => k % parts === i).flat(), seed + i + 1));
+}
+
+// ---------- an exam on chosen topics ----------
+
+/** The grammar topics in sheet order with their sheet numbers. step: 1 to 4, or 0 for every sheet. */
+export function topicList(index, step = 0) {
+  const by = new Map();
+  for (const [g, x] of Object.entries(index.g)) {
+    if (step && x.s !== step) continue;
+    const t = index.rules[x.r][0];
+    if (!by.has(t)) by.set(t, { topic: t, gs: [], n: 0 });
+    const row = by.get(t); row.gs.push(g); row.n += 1 + x.e.length;
+  }
+  return [...by.values()];
+}
+/** Questions for the given sheet numbers, spread over as many numbers as possible. The least asked come first.
+    Set A is used after C and B, so a topic exam does not spoil the main exams. */
+export function buildTopic(state, index, gs, size, seed) {
+  const times = id => { const c = state.q[id]; return c ? c.w + c.s + c.r : 0; };
+  const order = id => (isSheetId(id) ? 3 : 'CBA'.indexOf(id[1]));
+  const asked = ids => ids.reduce((n, id) => n + times(id), 0);
+  const rows = shuffle(gs, seed).map(g => [...index.g[g].e, g].sort((a, b) => times(a) - times(b) || order(a) - order(b)))
+    .sort((a, b) => asked(a) - asked(b));
+  const out = [];
+  for (let i = 0; out.length < size && rows.some(r => r[i]); i++)
+    for (const r of rows) if (r[i] && out.length < size) out.push(r[i]);
+  return shuffle(out, seed + 1);
 }
 
 // ---------- the text copied to Claude, and the code pasted back ----------

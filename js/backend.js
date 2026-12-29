@@ -1,10 +1,10 @@
 // Every Firebase call lives here. All collections start with gx_ and nothing else is read or written.
-import { firebaseConfig } from './config.js?v=f98fbc3bb7';
+import { firebaseConfig } from './config.js?v=9e6c7206d0';
 import {
   initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
-} from './vendor/firebase.js?v=f98fbc3bb7';
-import { applyAttempt, summary } from './core.js?v=f98fbc3bb7';
+} from './vendor/firebase.js?v=9e6c7206d0';
+import { applyAttempt, applyReset, summary } from './core.js?v=9e6c7206d0';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -49,6 +49,16 @@ export const saveAttempt = (uid, att) => runTransaction(db, async tx => {
   tx.set(ref, { data: JSON.stringify(after), updatedAt: serverTimestamp() });
   tx.set(doc(db, 'gx_progress', uid), summary(after));
   tx.set(doc(db, 'gx_attempts', att.id), { uid, data: JSON.stringify(att), createdAt: serverTimestamp() });
+  return after;
+});
+
+/** Clears one set from the running counts. The saved attempts themselves are not touched. */
+export const resetSet = (uid, name, atts) => runTransaction(db, async tx => {
+  const ref = doc(db, 'gx_state', uid);
+  const snap = await tx.get(ref);
+  const after = applyReset(snap.exists() ? JSON.parse(snap.data().data) : null, name, atts, Date.now());
+  tx.set(ref, { data: JSON.stringify(after), updatedAt: serverTimestamp() });
+  tx.set(doc(db, 'gx_progress', uid), summary(after));
   return after;
 });
 

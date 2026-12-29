@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal } from './store.js?v=f98fbc3bb7';
-import * as C from './core.js?v=f98fbc3bb7';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=f98fbc3bb7';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet } from './store.js?v=9e6c7206d0';
+import * as C from './core.js?v=9e6c7206d0';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=9e6c7206d0';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
@@ -8,16 +8,17 @@ const where = g => { const x = me.index.g[g]; return x ? `${g}, Sheet ${x.s}, pa
 const examTitle = x => `Sheet ${x.step}, Set ${x.set}, Exam ${x.exam}`;
 const PRACTICE = 'Practice your weak areas';
 /** Built from the key, so attempts saved under an older wording show today's names too. */
-const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : a.title; };
+const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : C.newTitle(a.title); };
 const shortId = id => id.split('/').pop();
 export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${c[k]}`)));
 
 // ---------- home ----------
 export function home() {
-  const st = me.state, weak = C.weakList(st).length, drafts = draft.all();
-  const nameOf = key => { const x = me.index.exams.find(e => e.key === key); return x ? examTitle(x) : me.sets.find(s => 'set:' + s.id === key)?.title || (key === 'practice' ? PRACTICE : ''); };
-  const pathOf = key => key === 'practice' ? 'practice' : key.startsWith('set:') ? 'set/' + key.slice(4) : 'exam/' + key;
-  const best = key => { const a = st.h.filter(x => x.key === key); return a.length ? Math.max(...a.map(x => x.ok / x.total)) : null; };
+  const st = me.state, weak = C.weakList(st).length, drafts = draft.all().filter(d => !d.ids || d.key === 'practice' || Object.keys(d.picks).length);
+  const nameOf = key => { const x = me.index.exams.find(e => e.key === key); return x ? examTitle(x) : me.sets.find(s => 'set:' + s.id === key)?.title || (key === 'practice' ? PRACTICE : drafts.find(d => d.key === key)?.title || ''); };
+  const pathOf = key => key === 'practice' ? 'practice' : /^(set|topic):/.test(key) ? key.replace(':', '/') : 'exam/' + key;
+  const best = key => { const a = C.live(st).filter(x => x.key === key); return a.length ? Math.max(...a.map(x => x.ok / x.total)) : null; };
+  const again = () => window.dispatchEvent(new Event('hashchange'));
   const cell = x => {
     const n = C.timesTaken(st, x.key), b = best(x.key);
     return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${plural(x.n, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
@@ -26,9 +27,14 @@ export function home() {
   const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions' };
   const line = (step, set) => {
     const list = me.index.exams.filter(x => x.step === step && x.set === set), all = list.every(x => C.timesTaken(st, x.key));
-    return h('div.line' + (all ? '.done' : ''), h('div.set', h('b', 'Set ' + set), h('small', all ? 'Completed' : setNote[set])), h('div.cells', list.map(cell)));
+    const name = `Sheet ${step}, Set ${set}`, used = list.some(x => C.timesTaken(st, x.key) || draft.get(x.key));
+    const reset = busy(async () => {
+      if (!await ask(`Reset ${name}?`, `এই set-এর সব exam আবার নতুনের মতো হয়ে যাবে, আর এর ভুলগুলো Weak areas থেকে বাদ যাবে।${set === 'A' ? ' এই sheet-এর Personalized exam-ও মুছে যাবে।' : ''} পুরোনো result History-তে থাকবে।`, 'Reset')) return;
+      await resetSet(step, set); toast(`${name} reset`); again();
+    });
+    return h('div.line' + (all ? '.done' : ''), h('div.set', h('b', 'Set ' + set), h('small', all ? 'Completed' : setNote[set]),
+      used && h('button.link.reset', { type: 'button', 'aria-label': `Reset ${name}`, onclick: reset }, 'Reset')), h('div.cells', list.map(cell)));
   };
-  const again = () => window.dispatchEvent(new Event('hashchange'));
   const personal = step => {
     const p = personalOf(step);
     const make = label => h('button.btn.small', { type: 'button', onclick: busy(async () => { await makePersonal(step); again(); }) }, label);
@@ -38,10 +44,10 @@ export function home() {
         h('i.bub', s.auto.part), h('span', n ? `${plural(n, 'time')}, ${pct(best(key), 1)}` : `${size} Qs`));
     };
     const all = p.sets.length > 0 && p.sets.every(s => C.timesTaken(st, 'set:' + s.id));
-    return h('div.line.personal' + (all ? '.done' : ''), h('div.set', h('b', 'Personal exam'), h('small', all ? 'Completed' : 'Your weak rules')),
+    return h('div.line.personal' + (all ? '.done' : ''), h('div.set', h('b', 'Personalized exam'), h('small', all ? 'Completed' : 'Your weak rules')),
       p.sets.length ? h('div', h('div.cells', p.sets.map(part)), p.old && p.ready && p.missed > 0 && h('p', 'Set A আবার দিয়েছ। ', make('Make a new one')))
         : !p.ready ? h('p', `Set A শেষ করলে এখানে তোমার ভুল হওয়া rule-গুলোর exam আসবে (${p.done}/${p.total} done)`)
-          : !p.missed ? h('p', 'Set A-তে কোনো ভুল নেই।') : make('Create personal exam'));
+          : !p.missed ? h('p', 'Set A-তে কোনো ভুল নেই।') : make('Create personalized exam'));
   };
   const given = me.sets.filter(s => !s.auto);
   const steps = ['Most important', 'Important', 'Medium', 'If you have time'];
@@ -58,6 +64,7 @@ export function home() {
       const n = C.timesTaken(st, 'set:' + s.id);
       return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'new'}`)));
     }))),
+    h('div.block.bytopic', h('div', h('h2', 'Exam by topic'), h('p', 'Voice, Narration, Article… যে topic চাও, শুধু সেটার exam দাও।')), h('a.btn', { href: '#/topics' }, 'Choose topics')),
     [1, 2, 3, 4].map(step => h('div.block.step.p' + step, h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
       line(step, 'A'), personal(step),
       h('details.more', h('summary', 'More practice: Set B, Set C'), line(step, 'B'), line(step, 'C')))));
@@ -86,11 +93,12 @@ export function solved(q, pick, { no, open } = {}) {
 }
 
 // ---------- taking an exam ----------
-function runner({ key, kind, title, qs, back }) {
+/** keep: anything else the draft must hold to open this exam again. */
+function runner({ key, kind, title, qs, back, keep }) {
   const d = draft.get(key) || { picks: {}, ms: 0, at: Date.now() };
   const picks = d.picks;
   let last = Date.now(), over = false;
-  const save = () => { if (!over) draft.set(key, { picks, ms: d.ms, at: Date.now() }); };
+  const save = () => { if (!over) draft.set(key, { ...keep, picks, ms: d.ms, at: Date.now() }); };
   const time = h('span.time', clock(d.ms)), done = h('span'), prog = h('i');
   const tick = setInterval(() => {
     if (!root.isConnected) { clearInterval(tick); return; }
@@ -144,7 +152,48 @@ export async function set(id) {
   if (!s) return missing('এই set-টা আর নেই।');
   return runner({ key: 'set:' + id, kind: 'set', title: s.title, qs: await questions(setItems(s)) });
 }
+/** A topic exam lives in its draft; once finished, its questions come from the saved result. */
+export async function topic(id) {
+  const key = 'topic:' + id, d = draft.get(key), row = !d && me.state.h.findLast(x => x.key === key), a = row && await attempt(row.id);
+  if (!d && !a) return missing('এই exam-টা আর নেই।');
+  const ids = d ? d.ids : a.items.map(i => i.id), title = d ? d.title : a.title;
+  return runner({ key, kind: 'topic', title, qs: await questions(ids), back: 'topics', keep: { ids, title } });
+}
 export const missing = text => h('section.empty', h('h1', text), h('a.btn', { href: '#/' }, 'Go to Exams'));
+
+// ---------- choosing topics for an exam ----------
+export function topicsPage() {
+  const chosen = new Set(), weak = {};
+  for (const x of C.weakList(me.state)) { const t = ruleName(x.g)[0]; weak[t] = (weak[t] || 0) + 1; }
+  let step = 0, size = 20;
+  const list = h('div.topicpick'), start = h('button.btn.main', { type: 'button' }), clear = h('button.link', { type: 'button', onclick: () => { chosen.clear(); draw(); } }, 'Clear');
+  const picked = () => C.topicList(me.index, step).filter(t => chosen.has(t.topic));
+  const sync = () => {
+    const rows = picked(), n = Math.min(size, rows.reduce((s, t) => s + t.n, 0));
+    start.disabled = !n; start.textContent = n ? `Start exam (${plural(n, 'question')})` : 'Choose a topic';
+    clear.hidden = !rows.length;
+  };
+  const draw = () => {
+    list.replaceChildren(...C.topicList(me.index, step).map(t => h('label',
+      h('input', { type: 'checkbox', checked: chosen.has(t.topic), onchange: e => { chosen[e.target.checked ? 'add' : 'delete'](t.topic); sync(); } }),
+      h('span', h('b', t.topic), h('small', plural(t.n, 'question'))), weak[t.topic] > 0 && h('span.counts', h('b.w', `ভুল ${weak[t.topic]}`)))));
+    sync();
+  };
+  const radios = (name, label, options, value, set) => h('fieldset.pick', h('legend', label), h('div', options.map(([v, text]) => h('label',
+    h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => { set(v); draw(); } }), h('span', text)))));
+  start.onclick = () => {
+    const rows = picked(), id = newId(), names = rows.map(t => t.topic);
+    const ids = C.buildTopic(me.state, me.index, rows.flatMap(t => t.gs), size, C.hash(id));
+    draft.all().forEach(d => { if (d.key.startsWith('topic:') && !Object.keys(d.picks).length) draft.del(d.key); });
+    draft.set('topic:' + id, { ids, picks: {}, ms: 0, at: Date.now(), title: `Topic exam: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` });
+    go('topic/' + id);
+  };
+  draw();
+  return h('section.topics-page', h('h1', 'Exam by topic'), h('p', 'এক বা একাধিক topic বেছে নাও। যে question আগে দাওনি, সেগুলো আগে আসবে।'),
+    h('div.block', radios('t-step', 'Sheet', [[0, 'All'], [1, 'Sheet 1'], [2, 'Sheet 2'], [3, 'Sheet 3'], [4, 'Sheet 4']], step, v => { step = v; }),
+      radios('t-size', 'Questions', [10, 20, 30, 50, 100].map(n => [n, String(n)]), size, v => { size = v; })),
+    list, h('div.startbar', start, clear));
+}
 
 // ---------- practice: one question at a time, answer shown at once ----------
 export async function practice(only) {
@@ -203,11 +252,11 @@ export async function result(id) {
   const topics = {};
   for (const it of a.items) { const t = (topics[ruleName(it.g)[0]] ||= { n: 0, bad: 0 }); t.n++; if (it.res !== 'r') t.bad++; }
   const worst = Object.entries(topics).filter(([, t]) => t.bad).sort((x, y) => y[1].bad - x[1].bad).slice(0, 5);
-  const again = a.kind === 'exam' ? 'exam/' + a.key : a.kind === 'set' ? 'set/' + a.key.slice(4) : null;
+  const again = a.kind === 'exam' ? 'exam/' + a.key : /^(set|topic):/.test(a.key) ? a.key.replace(':', '/') : null;
   const n = again ? C.timesTaken(me.state, a.key) : 0;
   const tabs = h('div.tabs', tab(`ভুল (${wrong.length})`, wrong), tab(`স্কিপ (${skip.length})`, skip), tab(`All (${qs.length})`, qs));
   fill(first);
-  // The last Set A exam of a sheet opens the reader's personal exam.
+  // The last Set A exam of a sheet opens the reader's personalized exam.
   const from = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key);
   if (from?.set === 'A') await duePersonal();
   const next = from?.set === 'A' && personalOf(from.step).sets.find(s => !C.timesTaken(me.state, 'set:' + s.id));
@@ -218,7 +267,7 @@ export async function result(id) {
       h('h1', `Score: ${a.ok}/${a.total}`),
       h('div.meter', { 'aria-hidden': 'true' }, [['r', a.ok], ['w', a.wrong], ['s', a.skip]].map(([k, x]) => x > 0 && h('i.' + k, { style: `flex:${x}` }))),
       h('div.stats', h('b.r', `ঠিক ${a.ok}`), h('b.w', `ভুল ${a.wrong}`), h('b.s', `স্কিপ ${a.skip}`), h('span', `Time ${clock(a.ms)}`), h('span', day(a.at))),
-      h('div.row', next && h('a.btn.main', { href: '#/set/' + next.id }, 'Start personal exam'), wrongG.length > 0 && h('a.btn' + (next ? '' : '.main'), { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
+      h('div.row', next && h('a.btn.main', { href: '#/set/' + next.id }, 'Start personalized exam'), wrongG.length > 0 && h('a.btn' + (next ? '' : '.main'), { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
     worst.length > 0 && h('div.block', h('h2', 'Weakest topics'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${x.bad} of ${x.n}`))))),
     tabs, list);
 }
@@ -271,12 +320,12 @@ export async function lesson(g) {
 // ---------- history ----------
 export function historyPage(state = me.state, own = true) {
   if (!state.h.length) return own ? missing('এখনো কোনো exam দেওয়া হয়নি।') : h('p', 'এখনো কোনো exam দেওয়া হয়নি।');
-  const seen = {}, rows = state.h.map(x => ({ ...x, nth: (seen[x.key] = (seen[x.key] || 0) + 1) })).reverse();
+  const seen = {}, rows = state.h.map(x => ({ ...x, nth: (seen[x.key + !!x.old] = (seen[x.key + !!x.old] || 0) + 1) })).reverse();
   const s = C.summary(state);
   return h('section', own && h('h1', `${plural(s.attempts, 'exam')} taken`),
     h('p.counts', h('b.r', `ঠিক ${s.ok}`), h('b.w', `ভুল ${s.wrong}`), h('b.s', `স্কিপ ${s.skip}`)),
     h('ul.rows', rows.map(x => h('li', h('a', { href: '#/result/' + x.id }, h('b', titleOf(x), x.kind !== 'practice' && x.nth > 1 && ` (attempt ${x.nth})`),
-      h('span', `${day(x.at)}, time ${clock(x.ms)}`), h('span.counts', h('b.w', `ভুল ${x.wrong}`), h('b.s', `স্কিপ ${x.skip}`), h('b.r', `ঠিক ${x.ok}/${x.total}`)))))));
+      h('span', `${day(x.at)}, time ${clock(x.ms)}${x.old ? ', reset' : ''}`), h('span.counts', h('b.w', `ভুল ${x.wrong}`), h('b.s', `স্কিপ ${x.skip}`), h('b.r', `ঠিক ${x.ok}/${x.total}`)))))));
 }
 
 // ---------- pasting a code from Claude ----------
