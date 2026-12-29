@@ -47,13 +47,13 @@ export function ask(title, body, yes, no = 'Cancel') {
 export function lookDialog(...extra) {
   const look = document.documentElement.dataset;
   const pick = (key, label, options) => h('fieldset.pick', h('legend', label), h('div', options.map(([value, text]) => h('label',
-    h('input', { type: 'radio', name: key, value, checked: (look[key] || '') === value, onchange: () => {
-      if (value) look[key] = value; else delete look[key];
+    h('input', { type: 'radio', name: key, value, checked: look[key] === value, onchange: () => {
+      look[key] = value;
       try { localStorage.setItem('gx:look', JSON.stringify({ ...look })); } catch { /* storage blocked: lasts until reload */ }
     } }), h('span', text)))));
   const d = h('dialog', { onclose: () => d.remove() }, h('form', { method: 'dialog' }, h('h2', 'Settings'),
-    pick('size', 'Text size', [['s', 'Small'], ['', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']]),
-    pick('theme', 'Theme', [['', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]),
+    pick('size', 'Text size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']]),
+    pick('theme', 'Theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Same as device']]),
     h('div.row', h('button.btn.main', 'Done'), ...extra)));
   document.body.append(d); d.showModal();
 }

@@ -1,15 +1,15 @@
-import * as api from './backend.js?v=c8965d8709';
-import { me, start, flush, forget, refreshSets } from './store.js?v=c8965d8709';
-import * as V from './views.js?v=c8965d8709';
-import { adminPage, adminUser, uploadBox } from './admin.js?v=c8965d8709';
-import { makerPage } from './maker.js?v=c8965d8709';
-import { h, busy, explain, lookDialog } from './dom.js?v=c8965d8709';
+import * as api from './backend.js?v=f98fbc3bb7';
+import { me, start, flush, forget, refreshSets, duePersonal } from './store.js?v=f98fbc3bb7';
+import * as V from './views.js?v=f98fbc3bb7';
+import { adminPage, adminUser, uploadBox } from './admin.js?v=f98fbc3bb7';
+import { makerPage } from './maker.js?v=f98fbc3bb7';
+import { h, busy, explain, lookDialog } from './dom.js?v=f98fbc3bb7';
 
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let ready = false, turn = 0;
 
 const routes = {
-  '': async () => { await refreshSets(); return V.home(); }, exam: a => V.exam(a), set: a => V.set(a), practice: a => V.practice(a), result: a => V.result(a),
+  '': async () => { await refreshSets(); await duePersonal(); return V.home(); }, exam: a => V.exam(a), set: a => V.set(a), practice: a => V.practice(a), result: a => V.result(a),
   weak: () => V.weakPage(), lesson: a => V.lesson(a), history: () => V.historyPage(),
   code: () => h('section', h('h1', 'Paste code'), h('p', 'Weak areas copy করে Claude-এ দাও। Claude যে code দেবে সেটা এখানে paste করলে তোমার জন্য আলাদা exam তৈরি হবে।'),
     V.codeBox({ uid: me.user.uid, state: me.state, onDone: s => { me.sets.unshift(s); location.hash = '#/set/' + s.id; } }, api)),

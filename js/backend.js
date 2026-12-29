@@ -1,10 +1,10 @@
 // Every Firebase call lives here. All collections start with gx_ and nothing else is read or written.
-import { firebaseConfig } from './config.js?v=c8965d8709';
+import { firebaseConfig } from './config.js?v=f98fbc3bb7';
 import {
   initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
-} from './vendor/firebase.js?v=c8965d8709';
-import { applyAttempt, summary } from './core.js?v=c8965d8709';
+} from './vendor/firebase.js?v=f98fbc3bb7';
+import { applyAttempt, summary } from './core.js?v=f98fbc3bb7';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

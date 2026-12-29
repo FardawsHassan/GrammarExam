@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt } from './store.js?v=c8965d8709';
-import * as C from './core.js?v=c8965d8709';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=c8965d8709';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal } from './store.js?v=f98fbc3bb7';
+import * as C from './core.js?v=f98fbc3bb7';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=f98fbc3bb7';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
@@ -24,6 +24,26 @@ export function home() {
       h('i.bub', x.exam), h('span', n ? `${plural(n, 'time')}, ${pct(b, 1)}` : `${x.n} Qs`));
   };
   const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions' };
+  const line = (step, set) => {
+    const list = me.index.exams.filter(x => x.step === step && x.set === set), all = list.every(x => C.timesTaken(st, x.key));
+    return h('div.line' + (all ? '.done' : ''), h('div.set', h('b', 'Set ' + set), h('small', all ? 'Completed' : setNote[set])), h('div.cells', list.map(cell)));
+  };
+  const again = () => window.dispatchEvent(new Event('hashchange'));
+  const personal = step => {
+    const p = personalOf(step);
+    const make = label => h('button.btn.small', { type: 'button', onclick: busy(async () => { await makePersonal(step); again(); }) }, label);
+    const part = s => {
+      const key = 'set:' + s.id, n = C.timesTaken(st, key), size = setItems(s).length;
+      return h('a.cell' + (n ? '.done' : ''), { href: '#/set/' + s.id, 'aria-label': `${s.title}, ${plural(size, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
+        h('i.bub', s.auto.part), h('span', n ? `${plural(n, 'time')}, ${pct(best(key), 1)}` : `${size} Qs`));
+    };
+    const all = p.sets.length > 0 && p.sets.every(s => C.timesTaken(st, 'set:' + s.id));
+    return h('div.line.personal' + (all ? '.done' : ''), h('div.set', h('b', 'Personal exam'), h('small', all ? 'Completed' : 'Your weak rules')),
+      p.sets.length ? h('div', h('div.cells', p.sets.map(part)), p.old && p.ready && p.missed > 0 && h('p', 'Set A আবার দিয়েছ। ', make('Make a new one')))
+        : !p.ready ? h('p', `Set A শেষ করলে এখানে তোমার ভুল হওয়া rule-গুলোর exam আসবে (${p.done}/${p.total} done)`)
+          : !p.missed ? h('p', 'Set A-তে কোনো ভুল নেই।') : make('Create personal exam'));
+  };
+  const given = me.sets.filter(s => !s.auto);
   const steps = ['Most important', 'Important', 'Medium', 'If you have time'];
   return h('section',
     unsent().length > 0 && h('p.notice', `${plural(unsent().length, 'result')} এখনো online-এ save হয়নি, এই device-এ আছে। `,
@@ -34,13 +54,13 @@ export function home() {
       weak ? h('a.btn.main', { href: '#/practice' }, 'Start practice') : h('a.btn.main', { href: '#/exam/1A-1' }, 'Start exam')),
     drafts.length > 0 && h('div.block', h('h2', 'In progress'), h('ul.rows', drafts.map(d => nameOf(d.key) && h('li',
       h('a', { href: '#/' + pathOf(d.key) }, h('b', nameOf(d.key)), h('span', `${Object.keys(d.picks || {}).length} answered`)))))),
-    me.sets.length > 0 && h('div.block', h('h2', 'Made for you'), h('ul.rows', me.sets.map(s => {
+    given.length > 0 && h('div.block', h('h2', 'Made for you'), h('ul.rows', given.map(s => {
       const n = C.timesTaken(st, 'set:' + s.id);
       return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'new'}`)));
     }))),
-    [1, 2, 3, 4].map(step => h('div.block.step', h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
-      ['A', 'B', 'C'].map(set => h('div.line', h('div.set', h('b', 'Set ' + set), h('small', setNote[set])),
-        h('div.cells', me.index.exams.filter(x => x.step === step && x.set === set).map(cell)))))));
+    [1, 2, 3, 4].map(step => h('div.block.step.p' + step, h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
+      line(step, 'A'), personal(step),
+      h('details.more', h('summary', 'More practice: Set B, Set C'), line(step, 'B'), line(step, 'C')))));
 }
 
 // ---------- a question with its answer explained ----------
@@ -187,6 +207,10 @@ export async function result(id) {
   const n = again ? C.timesTaken(me.state, a.key) : 0;
   const tabs = h('div.tabs', tab(`ভুল (${wrong.length})`, wrong), tab(`স্কিপ (${skip.length})`, skip), tab(`All (${qs.length})`, qs));
   fill(first);
+  // The last Set A exam of a sheet opens the reader's personal exam.
+  const from = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key);
+  if (from?.set === 'A') await duePersonal();
+  const next = from?.set === 'A' && personalOf(from.step).sets.find(s => !C.timesTaken(me.state, 'set:' + s.id));
   const wrongG = [...new Set(a.items.filter(i => i.res !== 'r').map(i => i.g))];
   return h('section.result',
     h('div.score',
@@ -194,7 +218,7 @@ export async function result(id) {
       h('h1', `Score: ${a.ok}/${a.total}`),
       h('div.meter', { 'aria-hidden': 'true' }, [['r', a.ok], ['w', a.wrong], ['s', a.skip]].map(([k, x]) => x > 0 && h('i.' + k, { style: `flex:${x}` }))),
       h('div.stats', h('b.r', `ঠিক ${a.ok}`), h('b.w', `ভুল ${a.wrong}`), h('b.s', `স্কিপ ${a.skip}`), h('span', `Time ${clock(a.ms)}`), h('span', day(a.at))),
-      h('div.row', wrongG.length > 0 && h('a.btn.main', { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
+      h('div.row', next && h('a.btn.main', { href: '#/set/' + next.id }, 'Start personal exam'), wrongG.length > 0 && h('a.btn' + (next ? '' : '.main'), { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
     worst.length > 0 && h('div.block', h('h2', 'Weakest topics'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${x.bad} of ${x.n}`))))),
     tabs, list);
 }

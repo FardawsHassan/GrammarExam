@@ -159,6 +159,34 @@ export function buildPractice(state, index, { only, size = 20 } = {}) {
   return out;
 }
 
+// ---------- the personal exam after Set A ----------
+
+export const hash = text => { let n = 2166136261; for (const c of text) n = Math.imul(n ^ c.codePointAt(0), 16777619); return n >>> 0; };
+/** The same seed always gives the same order, so two devices build the same exam. */
+export function shuffle(list, seed) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const j = ((t ^ (t >>> 14)) >>> 0) % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+/** Questions for each missed sheet number: one from Set B, one from Set C and the sheet's own.
+    A number with no question in Set C gets the Set A question that was missed instead, never another rule's.
+    Returns the exam in parts of about `size` questions, shuffled, with each number's questions kept in one part. */
+export function buildPersonal(missed, index, seed, size = 100) {
+  const list = [...new Set(missed)].filter(g => index.g[g]);
+  const groups = list.map(g => {
+    const from = set => index.g[g].e.filter(id => id[1] === set);
+    return [...from('B').slice(0, 1), ...[...from('C'), ...from('A')].slice(0, 1), g];
+  });
+  const mixed = shuffle(groups, seed), parts = Math.max(1, Math.ceil(mixed.length * 3 / (size * 1.1)));
+  return Array.from({ length: list.length ? parts : 0 }, (_, i) => shuffle(mixed.filter((_, k) => k % parts === i).flat(), seed + i + 1));
+}
+
 // ---------- the text copied to Claude, and the code pasted back ----------
 
 export function weakReport(name, state, index, max = 60) {

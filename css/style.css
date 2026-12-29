@@ -1,9 +1,11 @@
 /* Made for long reading: soft contrast, one card per question, sizes in rem so the reader's text size scales everything.
-   Colours: blue = you can press it or you chose it. Green, red, amber = right, wrong, skipped, and nothing else. */
+   Colours: blue = you can press it or you chose it. Green, red, amber = right, wrong, skipped.
+   Green also marks a finished exam. --p1 to --p4 = how important a sheet is, from warm to grey. */
 :root {
   --bg: #eef1f5; --card: #fff; --sunk: #f4f6f9; --ink: #232a36; --soft: #566173; --line: #d9dfe8;
   --pen: #2355b5; --pen-ink: #fff; --pen-tint: #e6eefb;
   --right: #1b6e40; --right-tint: #e4f4ea; --wrong: #b3282f; --wrong-tint: #fceaea; --skip: #835500; --skip-tint: #fbf0d9;
+  --p1: #b42318; --p1-tint: #fde7e4; --p2: #964800; --p2-tint: #ffecd2; --p3: #0b6a80; --p3-tint: #dcf2f7; --p4: #566173; --p4-tint: #e8ecf2;
   --bn: 'Atkinson Hyperlegible Next', 'Noto Sans Bengali', system-ui, sans-serif;
   color-scheme: light;
 }
@@ -12,6 +14,7 @@
   :root:not([data-theme=light]) {
     --bg: #1b1f26; --card: #252a33; --sunk: #2d333e; --ink: #dce0e7; --soft: #a7b0be; --line: #3b4350;
     --pen: #9bbcf5; --pen-ink: #17233c; --pen-tint: #2c3a54;
+    --p1: #ff9d92; --p1-tint: #4b2b28; --p2: #f3b56b; --p2-tint: #453420; --p3: #7fd0e2; --p3-tint: #213f47; --p4: #a7b0be; --p4-tint: #363d49;
     --right: #8fd0a6; --right-tint: #273d33; --wrong: #f2a3a5; --wrong-tint: #45302f; --skip: #e2c17e; --skip-tint: #403825;
     color-scheme: dark;
   }
@@ -19,6 +22,7 @@
 :root[data-theme=dark] {
   --bg: #1b1f26; --card: #252a33; --sunk: #2d333e; --ink: #dce0e7; --soft: #a7b0be; --line: #3b4350;
   --pen: #9bbcf5; --pen-ink: #17233c; --pen-tint: #2c3a54;
+  --p1: #ff9d92; --p1-tint: #4b2b28; --p2: #f3b56b; --p2-tint: #453420; --p3: #7fd0e2; --p3-tint: #213f47; --p4: #a7b0be; --p4-tint: #363d49;
   --right: #8fd0a6; --right-tint: #273d33; --wrong: #f2a3a5; --wrong-tint: #45302f; --skip: #e2c17e; --skip-tint: #403825;
   color-scheme: dark;
 }
@@ -67,14 +71,24 @@ ul, ol { list-style: none; padding: 0; }
 .due { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
 .due p { color: var(--soft); }
 .block > * + * { margin-top: .75rem; }
-.step > .line { display: grid; grid-template-columns: 10.5rem 1fr; gap: 1rem; align-items: center; border-top: 1px solid var(--line); padding-top: .75rem; }
+.step { border-top: 4px solid var(--p); }
+.p1 { --p: var(--p1); --pt: var(--p1-tint); } .p2 { --p: var(--p2); --pt: var(--p2-tint); } .p3 { --p: var(--p3); --pt: var(--p3-tint); } .p4 { --p: var(--p4); --pt: var(--p4-tint); }
+.step > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.step > h2 small { margin: 0; padding: .15rem .7rem; border-radius: 6px; background: var(--pt); color: var(--p); font-size: .9375rem; font-weight: 600; }
+.step .line { display: grid; grid-template-columns: 10.5rem 1fr; gap: 1rem; align-items: center; border-top: 1px solid var(--line); padding-top: .75rem; }
 .set small { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.5; }
 .cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
 .cell { display: grid; justify-items: center; gap: .25rem; padding: .6rem .25rem; border-radius: 8px; background: var(--sunk); text-decoration: none; color: var(--soft); font-size: .875rem; line-height: 1.4; text-align: center; }
 .cell .bub { border: 0; font-size: 1.25rem; height: 1.75rem; }
 .cell:hover { background: var(--pen-tint); }
-.cell.done { background: var(--pen-tint); color: var(--ink); }
-.cell.done .bub { color: var(--pen); }
+.cell.done { background: var(--right-tint); color: var(--right); }
+.cell.done .bub { color: var(--right); }
+.cell.done:hover { box-shadow: inset 0 0 0 1.5px var(--right); }
+.line.done .set small { color: var(--right); font-weight: 600; }
+.personal p { color: var(--soft); font-size: 1rem; line-height: 1.6; } .personal .cells + p { margin-top: .6rem; } .personal p .btn { margin-left: .35rem; }
+.more { border-top: 1px solid var(--line); padding-top: .75rem; }
+.more summary { cursor: pointer; color: var(--soft); } .more summary:hover { color: var(--pen); }
+.more .line { margin-top: .75rem; }
 
 /* lists */
 .rows > li + li { border-top: 1px solid var(--line); }
@@ -220,7 +234,7 @@ dialog p { margin: .5rem 0 1.25rem; }
   aside { display: none; }
   .mapopen aside { display: block; position: fixed; inset: auto 0 0; top: auto; z-index: 6; margin: 0; max-height: 65vh; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 100vh rgb(12 15 22 / .45); }
   .map { grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); } .map .bub { height: 2.75rem; }
-  .step > .line { grid-template-columns: 1fr; gap: .5rem; }
+  .step .line { grid-template-columns: 1fr; gap: .5rem; }
   .set small { display: inline; margin-left: .5rem; }
   .cells { grid-template-columns: repeat(3, 1fr); }
   .rows a, .rows summary { grid-template-columns: minmax(0, 1fr); }
