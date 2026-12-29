@@ -1,65 +1,68 @@
 import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt } from './store.js';
 import * as C from './core.js';
-import { h, bn, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
-const where = g => { const x = me.index.g[g]; return x ? `${g}, শিটের ধাপ ${bn(x.s)}, পাতা ${bn(x.p)}` : g; };
-const examTitle = x => `ধাপ ${bn(x.step)}, সেট ${x.set}, পরীক্ষা ${bn(x.exam)}`;
+const where = g => { const x = me.index.g[g]; return x ? `${g}, Sheet ${x.s}, page ${x.p}` : g; };
+const examTitle = x => `Sheet ${x.step}, Set ${x.set}, Exam ${x.exam}`;
+const PRACTICE = 'Practice your weak areas';
+/** Built from the key, so attempts saved under an older wording show today's names too. */
+const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : a.title; };
 const shortId = id => id.split('/').pop();
-export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${bn(c[k])}`)));
+export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${c[k]}`)));
 
 // ---------- home ----------
 export function home() {
   const st = me.state, weak = C.weakList(st).length, drafts = draft.all();
-  const nameOf = key => { const x = me.index.exams.find(e => e.key === key); return x ? examTitle(x) : me.sets.find(s => 'set:' + s.id === key)?.title || (key === 'practice' ? 'দুর্বলতার প্র্যাকটিস' : ''); };
+  const nameOf = key => { const x = me.index.exams.find(e => e.key === key); return x ? examTitle(x) : me.sets.find(s => 'set:' + s.id === key)?.title || (key === 'practice' ? PRACTICE : ''); };
   const pathOf = key => key === 'practice' ? 'practice' : key.startsWith('set:') ? 'set/' + key.slice(4) : 'exam/' + key;
   const best = key => { const a = st.h.filter(x => x.key === key); return a.length ? Math.max(...a.map(x => x.ok / x.total)) : null; };
   const cell = x => {
     const n = C.timesTaken(st, x.key), b = best(x.key);
-    return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${bn(x.n)} প্রশ্ন, ${n ? bn(n) + ' বার দেওয়া' : 'এখনো দেওয়া হয়নি'}` },
-      h('i.bub', bn(x.exam)), h('span', n ? `${bn(n)} বার, ${pct(b, 1)}` : `${bn(x.n)} প্রশ্ন`));
+    return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${plural(x.n, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
+      h('i.bub', x.exam), h('span', n ? `${plural(n, 'time')}, ${pct(b, 1)}` : `${x.n} Qs`));
   };
-  const setNote = { A: 'পুরো শিট একবার', B: 'পুরো শিট আরেকবার', C: 'বাড়তি প্রশ্ন' };
-  const steps = ['সবচেয়ে জরুরি', 'জরুরি', 'মাঝারি', 'সময় থাকলে'];
+  const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions' };
+  const steps = ['Most important', 'Important', 'Medium', 'If you have time'];
   return h('section',
-    unsent().length > 0 && h('p.notice', `${bn(unsent().length)}টি রেজাল্ট এখনো অনলাইনে জমা হয়নি, এই ডিভাইসে আছে। `,
-      h('button.link', { onclick: busy(async () => { toast(await flush() ? 'রেজাল্ট জমা হয়েছে' : 'এখনো ইন্টারনেট পাওয়া যাচ্ছে না', false); window.dispatchEvent(new Event('hashchange')); }) }, 'আবার চেষ্টা করো')),
+    unsent().length > 0 && h('p.notice', `${plural(unsent().length, 'result')} এখনো online-এ save হয়নি, এই device-এ আছে। `,
+      h('button.link', { onclick: busy(async () => { toast(await flush() ? 'Result saved' : 'এখনো internet পাওয়া যাচ্ছে না', false); window.dispatchEvent(new Event('hashchange')); }) }, 'Try again')),
     h('div.due',
-      h('div', h('h1', weak ? `${bn(weak)}টি নিয়মে ভুল হচ্ছে` : 'পরীক্ষা দাও, ভুলগুলো এখানে জমবে'),
-        h('p', weak ? 'সবচেয়ে বেশি ভুল হওয়া নিয়মগুলো থেকে ২০টি প্রশ্ন।' : 'ধাপ ১, সেট A দিয়ে শুরু করো।')),
-      weak ? h('a.btn.main', { href: '#/practice' }, 'প্র্যাকটিস শুরু') : h('a.btn.main', { href: '#/exam/1A-1' }, 'প্রথম পরীক্ষা')),
-    drafts.length > 0 && h('div.block', h('h2', 'অসমাপ্ত'), h('ul.rows', drafts.map(d => nameOf(d.key) && h('li',
-      h('a', { href: '#/' + pathOf(d.key) }, h('b', nameOf(d.key)), h('span', `${bn(Object.keys(d.picks || {}).length)}টির উত্তর দেওয়া`)))))),
-    me.sets.length > 0 && h('div.block', h('h2', 'তোমার জন্য বানানো'), h('ul.rows', me.sets.map(s => {
+      h('div', h('h1', weak ? plural(weak, 'weak rule') : 'Start your first exam'),
+        h('p', weak ? 'যেগুলো সবচেয়ে বেশি ভুল হচ্ছে, সেখান থেকে 20টা question।' : 'Sheet 1, Set A দিয়ে শুরু করো। ভুলগুলো এখানে জমা থাকবে।')),
+      weak ? h('a.btn.main', { href: '#/practice' }, 'Start practice') : h('a.btn.main', { href: '#/exam/1A-1' }, 'Start exam')),
+    drafts.length > 0 && h('div.block', h('h2', 'In progress'), h('ul.rows', drafts.map(d => nameOf(d.key) && h('li',
+      h('a', { href: '#/' + pathOf(d.key) }, h('b', nameOf(d.key)), h('span', `${Object.keys(d.picks || {}).length} answered`)))))),
+    me.sets.length > 0 && h('div.block', h('h2', 'Made for you'), h('ul.rows', me.sets.map(s => {
       const n = C.timesTaken(st, 'set:' + s.id);
-      return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${bn(setItems(s).length)} প্রশ্ন, ${n ? bn(n) + ' বার দেওয়া' : 'নতুন'}`)));
+      return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'new'}`)));
     }))),
-    [1, 2, 3, 4].map(step => h('div.block.step', h('h2', `ধাপ ${bn(step)}`, h('small', steps[step - 1])),
-      ['A', 'B', 'C'].map(set => h('div.line', h('div.set', h('b', 'সেট ' + set), h('small', setNote[set])),
+    [1, 2, 3, 4].map(step => h('div.block.step', h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
+      ['A', 'B', 'C'].map(set => h('div.line', h('div.set', h('b', 'Set ' + set), h('small', setNote[set])),
         h('div.cells', me.index.exams.filter(x => x.step === step && x.set === set).map(cell)))))));
 }
 
 // ---------- a question with its answer explained ----------
 /** Notes pack several examples into one line with " · "; each one gets its own line here. */
 const noteLines = n => n.map(x => { const p = x.split(' · '); return p.length > 1 ? h('ul', p.map(t => h('li', t))) : h('p', x); });
-const lookBtn = () => h('button.btn.small', { type: 'button', title: 'লেখার আকার ও রং', 'aria-label': 'লেখার আকার ও রং', onclick: () => lookDialog() }, 'অ+');
+const lookBtn = () => h('button.btn.small', { type: 'button', title: 'Text size and theme', 'aria-label': 'Text size and theme', onclick: () => lookDialog() }, 'Aa');
 export function solved(q, pick, { no, open } = {}) {
   const res = pick === undefined ? null : !pick ? 's' : pick === q.a ? 'r' : 'w';
   const c = me.state.q[q.id];
   return h('article.q.solved' + (res ? '.' + res : ''), { id: 'q-' + q.id },
-    h('header', h('span.no', no ? bn(no) : q.id), res && h('span.tag.' + res, { w: 'ভুল', s: 'স্কিপ', r: 'ঠিক' }[res]),
+    h('header', h('span.no', no ? no : q.id), res && h('span.tag.' + res, { w: 'ভুল', s: 'স্কিপ', r: 'ঠিক' }[res]),
       no && h('span.id', shortId(q.id)), q.s && q.s !== 'নতুন' && h('span.src', q.s),
-      C.misses(c) > 1 && h('span.src', `এ পর্যন্ত ${bn(C.misses(c))} বার ভুল বা স্কিপ`)),
+      C.misses(c) > 1 && h('span.src', `মোট ভুল/স্কিপ ${C.misses(c)} বার`)),
     h('p.text', q.q),
     h('ol.opts', q.o.map((o, i) => {
       const L = C.LETTERS[i], right = L === q.a, mine = L === pick;
       return h('li' + (right ? '.right' : '') + (mine && !right ? '.mine' : ''), h('i.bub', L), h('span', o),
-        right ? h('em', mine ? 'তোমার উত্তর, সঠিক' : 'সঠিক') : mine && h('em', 'তোমার উত্তর'));
+        right ? h('em', mine ? 'Your answer, correct' : 'Correct') : mine && h('em', 'Your answer'));
     })),
-    q.w && h('p.why', h('b', 'কারণ: '), q.w),
-    q.n?.length > 0 && h('details.note', { open: res !== 'r' }, h('summary', 'নিয়মটা মনে রাখো'), noteLines(q.n)),
-    open !== false && h('a.sheet', { href: '#/lesson/' + q.g }, `শিটে দেখো: ${where(q.g)}`));
+    q.w && h('p.why', h('b', 'Explanation: '), q.w),
+    q.n?.length > 0 && h('details.note', { open: res !== 'r' }, h('summary', 'Remember the rule'), noteLines(q.n)),
+    open !== false && h('a.sheet', { href: '#/lesson/' + q.g }, `See in sheet: ${where(q.g)}`));
 }
 
 // ---------- taking an exam ----------
@@ -74,28 +77,28 @@ function runner({ key, kind, title, qs, back }) {
     const now = Date.now(); if (!document.hidden) d.ms += Math.min(now - last, 2000); last = now;
     time.textContent = clock(d.ms); if (Object.keys(picks).length && now % 10000 < 1000) save();
   }, 1000);
-  const map = h('div.map', qs.map((q, i) => h('button.bub', { type: 'button', 'aria-label': `প্রশ্ন ${bn(i + 1)}`, onclick: () => { root.classList.remove('mapopen'); document.getElementById('q-' + q.id).scrollIntoView({ block: 'start' }); } }, bn(i + 1))));
+  const map = h('div.map', qs.map((q, i) => h('button.bub', { type: 'button', 'aria-label': `Question ${i + 1}`, onclick: () => { root.classList.remove('mapopen'); document.getElementById('q-' + q.id).scrollIntoView({ block: 'start' }); } }, i + 1)));
   const sync = () => {
     const n = Object.keys(picks).length;
-    done.textContent = `${bn(n)}/${bn(qs.length)}`; prog.style.width = n / qs.length * 100 + '%';
+    done.textContent = `${n}/${qs.length}`; prog.style.width = n / qs.length * 100 + '%';
     qs.forEach((q, i) => map.children[i].classList.toggle('on', !!picks[q.id]));
   };
   const submit = busy(async () => {
     const left = qs.length - Object.keys(picks).length;
-    if (!await ask('পরীক্ষা জমা দেবে?', left ? `${bn(left)}টি প্রশ্নের উত্তর দাওনি। এগুলো স্কিপ হিসেবে ভুলের তালিকায় যাবে।` : 'সব প্রশ্নের উত্তর দেওয়া হয়েছে।', 'জমা দাও')) return;
+    if (!await ask('Submit exam?', left ? `${left}টা question-এর answer দাওনি। এগুলো স্কিপ হিসেবে Weak areas-এ যাবে।` : 'সব question-এর answer দেওয়া হয়েছে।', 'Submit')) return;
     over = true; clearInterval(tick);
     const att = { id: newId(), kind, key, title, ms: d.ms, at: Date.now(), ...C.mark(qs, picks) };
     draft.del(key);
     const sent = await finish(att);
-    if (!sent) toast('ইন্টারনেট নেই। রেজাল্ট এই ডিভাইসে রাখা আছে, পরে নিজে জমা হবে।');
+    if (!sent) toast('Internet নেই। Result এই device-এ রাখা আছে, পরে নিজে save হবে।');
     location.replace('#/result/' + att.id);
   });
   const root = h('section.exam',
-    h('div.bar', h('a.back', { href: '#/' + (back || ''), 'aria-label': 'ফিরে যাও, উত্তর জমা থাকবে' }, 'বের হও'), h('b', title), time,
-      h('button.btn.small.mapbtn', { type: 'button', onclick: () => root.classList.toggle('mapopen') }, done), lookBtn(), h('button.btn.main.small', { type: 'button', onclick: submit }, 'জমা দাও'), h('div.prog', { 'aria-hidden': 'true' }, prog)),
+    h('div.bar', h('a.back', { href: '#/' + (back || ''), 'aria-label': 'Exit, your answers are kept' }, 'Exit'), h('b', title), time,
+      h('button.btn.small.mapbtn', { type: 'button', onclick: () => root.classList.toggle('mapopen') }, done), lookBtn(), h('button.btn.main.small', { type: 'button', onclick: submit }, 'Submit'), h('div.prog', { 'aria-hidden': 'true' }, prog)),
     h('div.paper',
       h('div.list', h('p.crumb.phone', title), qs.map((q, i) => h('fieldset.q', { id: 'q-' + q.id },
-        h('legend', h('span.no', bn(i + 1)), h('span.id', shortId(q.id)), q.s && q.s !== 'নতুন' && h('span.src', q.s)),
+        h('legend', h('span.no', i + 1), h('span.id', shortId(q.id)), q.s && q.s !== 'নতুন' && h('span.src', q.s)),
         h('p.text', q.q),
         h('div.opts', q.o.map((o, k) => {
           const L = C.LETTERS[k];
@@ -106,28 +109,28 @@ function runner({ key, kind, title, qs, back }) {
           input.was = picks[q.id] === L;
           return h('label', input, h('i.bub', L), h('span', o));
         })))),
-      h('button.btn.main', { type: 'button', onclick: submit }, 'পরীক্ষা জমা দাও')),
-      h('aside', h('h2', 'উত্তরপত্র'), map)));
+      h('button.btn.main', { type: 'button', onclick: submit }, 'Submit exam')),
+      h('aside', h('h2', 'Answer sheet'), map)));
   sync();
   return root;
 }
 export async function exam(key) {
   const x = me.index.exams.find(e => e.key === key);
-  if (!x) return missing('এই নামে কোনো পরীক্ষা নেই।');
+  if (!x) return missing('এই নামে কোনো exam নেই।');
   return runner({ key, kind: 'exam', title: examTitle(x), qs: await content('exam_' + key) });
 }
 export async function set(id) {
   const s = me.sets.find(x => x.id === id);
-  if (!s) return missing('এই সেটটা আর নেই।');
+  if (!s) return missing('এই set-টা আর নেই।');
   return runner({ key: 'set:' + id, kind: 'set', title: s.title, qs: await questions(setItems(s)) });
 }
-export const missing = text => h('section.empty', h('h1', text), h('a.btn', { href: '#/' }, 'পরীক্ষার তালিকায় যাও'));
+export const missing = text => h('section.empty', h('h1', text), h('a.btn', { href: '#/' }, 'Go to Exams'));
 
 // ---------- practice: one question at a time, answer shown at once ----------
 export async function practice(only) {
   const saved = !only && draft.get('practice');
   const d = saved || { ids: C.buildPractice(me.state, me.index, { only: only?.split(','), size: only ? 40 : 20 }), picks: {}, pos: 0, ms: 0, at: Date.now() };
-  if (!d.ids.length) return missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা পরীক্ষা দাও।');
+  if (!d.ids.length) return missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা exam দাও।');
   const qs = await questions(d.ids);
   let t = Date.now();
   const save = () => draft.set('practice', { ...d, at: Date.now() });
@@ -137,39 +140,39 @@ export async function practice(only) {
     const shown = qs.slice(0, d.pos);
     draft.del('practice');
     if (!shown.length) { go(''); return; }
-    const att = { id: newId(), kind: 'practice', key: 'practice', title: 'দুর্বলতার প্র্যাকটিস', ms: d.ms, at: Date.now(), ...C.mark(shown, d.picks) };
-    if (!await finish(att)) toast('ইন্টারনেট নেই। রেজাল্ট এই ডিভাইসে রাখা আছে, পরে নিজে জমা হবে।');
+    const att = { id: newId(), kind: 'practice', key: 'practice', title: PRACTICE, ms: d.ms, at: Date.now(), ...C.mark(shown, d.picks) };
+    if (!await finish(att)) toast('Internet নেই। Result এই device-এ রাখা আছে, পরে নিজে save হবে।');
     location.replace('#/result/' + att.id);
   });
   const show = () => {
     const q = qs[d.pos];
-    count.textContent = `${bn(d.pos + 1)}/${bn(qs.length)}`;
+    count.textContent = `${d.pos + 1}/${qs.length}`;
     t = Date.now();
     const answer = pick => {
       d.ms += Math.min(Date.now() - t, 180000);
       if (pick) d.picks[q.id] = pick;
       d.pos++; save();
-      const next = h('button.btn.main', { type: 'button', onclick: d.pos < qs.length ? show : end }, d.pos < qs.length ? 'পরের প্রশ্ন' : 'রেজাল্ট দেখো');
+      const next = h('button.btn.main', { type: 'button', onclick: d.pos < qs.length ? show : end }, d.pos < qs.length ? 'Next' : 'See result');
       box.replaceChildren(solved(q, pick, { no: d.pos }), next);
       next.focus({ preventScroll: true });
     };
     const [topic, rule] = ruleName(q.g);
-    box.replaceChildren(h('article.q', h('header', h('span.no', bn(d.pos + 1)), h('span.id', shortId(q.id)), h('span.src', `${topic}, ${rule}`)),
+    box.replaceChildren(h('article.q', h('header', h('span.no', d.pos + 1), h('span.id', shortId(q.id)), h('span.src', `${topic}, ${rule}`)),
       h('p.text', q.q),
       h('div.opts', q.o.map((o, k) => h('button.opt', { type: 'button', onclick: () => answer(C.LETTERS[k]) }, h('i.bub', C.LETTERS[k]), h('span', o))))),
-      h('button.btn', { type: 'button', onclick: () => answer('') }, 'পারি না, উত্তর দেখাও'));
+      h('button.btn', { type: 'button', onclick: () => answer('') }, 'Show answer'));
     window.scrollTo(0, 0);
   };
   if (d.pos >= qs.length) d.pos = qs.length - 1;
   show();
-  return h('section.practice', h('div.bar', h('a.back', { href: '#/' }, 'বের হও'), h('b', 'দুর্বলতার প্র্যাকটিস'), count,
-    lookBtn(), h('button.btn.small', { type: 'button', onclick: end }, 'এখানেই শেষ')), box);
+  return h('section.practice', h('div.bar', h('a.back', { href: '#/' }, 'Exit'), h('b', PRACTICE), count,
+    lookBtn(), h('button.btn.small', { type: 'button', onclick: end }, 'Finish')), box);
 }
 
 // ---------- result ----------
 export async function result(id) {
   const a = await attempt(id);
-  if (!a) return missing('এই রেজাল্টটা পাওয়া যায়নি।');
+  if (!a) return missing('এই result পাওয়া যায়নি।');
   const qs = await questions(a.items.map(i => i.id));
   const by = new Map(a.items.map(i => [i.id, i]));
   const list = h('div.list'), has = r => qs.filter(q => by.get(q.id).res === r), wrong = has('w'), skip = has('s');
@@ -182,34 +185,34 @@ export async function result(id) {
   const worst = Object.entries(topics).filter(([, t]) => t.bad).sort((x, y) => y[1].bad - x[1].bad).slice(0, 5);
   const again = a.kind === 'exam' ? 'exam/' + a.key : a.kind === 'set' ? 'set/' + a.key.slice(4) : null;
   const n = again ? C.timesTaken(me.state, a.key) : 0;
-  const tabs = h('div.tabs', tab(`ভুল (${bn(wrong.length)})`, wrong), tab(`স্কিপ (${bn(skip.length)})`, skip), tab(`সব (${bn(qs.length)})`, qs));
+  const tabs = h('div.tabs', tab(`ভুল (${wrong.length})`, wrong), tab(`স্কিপ (${skip.length})`, skip), tab(`All (${qs.length})`, qs));
   fill(first);
   const wrongG = [...new Set(a.items.filter(i => i.res !== 'r').map(i => i.g))];
   return h('section.result',
     h('div.score',
-      h('p.crumb', a.title, n > 1 && ` (এ পর্যন্ত ${bn(n)} বার দেওয়া)`),
-      h('h1', `${bn(a.total)}টির মধ্যে ${bn(a.ok)}টি ঠিক`),
+      h('p.crumb', titleOf(a), n > 1 && ` (taken ${n} times)`),
+      h('h1', `Score: ${a.ok}/${a.total}`),
       h('div.meter', { 'aria-hidden': 'true' }, [['r', a.ok], ['w', a.wrong], ['s', a.skip]].map(([k, x]) => x > 0 && h('i.' + k, { style: `flex:${x}` }))),
-      h('div.stats', h('b.r', `ঠিক ${bn(a.ok)}`), h('b.w', `ভুল ${bn(a.wrong)}`), h('b.s', `স্কিপ ${bn(a.skip)}`), h('span', `সময় ${clock(a.ms)}`), h('span', day(a.at))),
-      h('div.row', wrongG.length > 0 && h('a.btn.main', { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'এই ভুলগুলো প্র্যাকটিস করো'), again && h('a.btn', { href: '#/' + again }, 'আবার পরীক্ষা দাও'))),
-    worst.length > 0 && h('div.block', h('h2', 'যেখানে বেশি ভুল বা স্কিপ'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${bn(x.n)}টির মধ্যে ${bn(x.bad)}টি`))))),
+      h('div.stats', h('b.r', `ঠিক ${a.ok}`), h('b.w', `ভুল ${a.wrong}`), h('b.s', `স্কিপ ${a.skip}`), h('span', `Time ${clock(a.ms)}`), h('span', day(a.at))),
+      h('div.row', wrongG.length > 0 && h('a.btn.main', { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
+    worst.length > 0 && h('div.block', h('h2', 'Weakest topics'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${x.bad} of ${x.n}`))))),
     tabs, list);
 }
 
 // ---------- mistakes ----------
 export function weakPage(state = me.state, name = me.user.name, own = true) {
   const rules = C.weakList(state), qs = C.weakQuestions(state);
-  if (!rules.length) return own ? missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা পরীক্ষা দাও।') : h('p', 'এই ইউজারের এখনো কোনো ভুল নেই।');
+  if (!rules.length) return own ? missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা exam দাও।') : h('p', 'এই user-এর এখনো কোনো ভুল নেই।');
   const list = h('div');
   const more = (rows, make, n = 40) => {
-    const ul = h('ul.rows'), btn = h('button.btn', { type: 'button' }, 'আরও দেখাও'); let i = 0;
+    const ul = h('ul.rows'), btn = h('button.btn', { type: 'button' }, 'Show more'); let i = 0;
     const add = () => { ul.append(...rows.slice(i, i += n).map(make)); if (i >= rows.length) btn.remove(); };
     btn.onclick = add; const wrap = h('div', ul, btn); add(); return wrap;
   };
   const ruleRow = x => { const [t, r] = ruleName(x.g); return h('li', h('a', { href: '#/lesson/' + x.g }, h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x))); };
   const qRow = x => {
     const body = h('div');
-    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q) : h('p', 'এই প্রশ্নের সেটটা মুছে ফেলা হয়েছে।')); } } },
+    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q) : h('p', 'এই question-এর set-টা delete করা হয়েছে।')); } } },
       h('summary', h('b', h('span.id', shortId(x.id))), h('span', ruleName(x.g).join(', ')), counts(x)), body);
     return h('li', det);
   };
@@ -217,17 +220,17 @@ export function weakPage(state = me.state, name = me.user.name, own = true) {
   const tab = (label, i) => h('button.tab', { type: 'button', 'aria-pressed': String(!i), onclick: e => { e.currentTarget.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); list.replaceChildren(views[i]()); } }, label);
   list.append(views[0]());
   return h('section',
-    own && h('h1', `${bn(rules.length)}টি নিয়মে ভুল হচ্ছে`),
-    own && h('p', 'যেটা বেশিবার ভুল বা স্কিপ হয়েছে সেটা আগে। চাপলে নিয়মটা খুলবে।'),
-    h('div.row', own && h('a.btn.main', { href: '#/practice' }, 'প্র্যাকটিস শুরু'),
-      h('button.btn' + (own ? '' : '.main'), { type: 'button', onclick: async () => { if (await copy(C.weakReport(name, state, me.index))) toast('কপি হয়েছে। এবার Claude-এ পেস্ট করো।'); } }, 'দুর্বলতা কপি'),
-      own && h('a.btn', { href: '#/code' }, 'কোড বসাও')),
-    h('div.tabs', tab(`নিয়ম (${bn(rules.length)})`, 0), tab(`প্রশ্ন (${bn(qs.length)})`, 1)), list);
+    own && h('h1', plural(rules.length, 'weak rule')),
+    own && h('p', 'যেটা বেশিবার ভুল বা স্কিপ হয়েছে সেটা আগে। চাপলে rule-টা খুলবে।'),
+    h('div.row', own && h('a.btn.main', { href: '#/practice' }, 'Start practice'),
+      h('button.btn' + (own ? '' : '.main'), { type: 'button', onclick: async () => { if (await copy(C.weakReport(name, state, me.index))) toast('Copied. এবার Claude-এ paste করো।'); } }, 'Copy weak areas'),
+      own && h('a.btn', { href: '#/code' }, 'Paste code')),
+    h('div.tabs', tab(`Rules (${rules.length})`, 0), tab(`Questions (${qs.length})`, 1)), list);
 }
 
 // ---------- lesson: the part of the sheet a question comes from ----------
 export async function lesson(g) {
-  if (!me.index.g[g]) return missing('শিটে এই নম্বর নেই।');
+  if (!me.index.g[g]) return missing('Sheet-এ এই number নেই।');
   const [topic, rule] = ruleName(g), qs = await sheetRule(g);
   let prev = '';
   const items = qs.map(q => {
@@ -236,35 +239,35 @@ export async function lesson(g) {
     return h('div' + (q.id === g ? '.here' : ''), { id: 'l-' + q.id }, c && C.misses(c) > 0 && counts(c), solved(same ? { ...q, n: [] } : q, undefined, { open: false }));
   });
   setTimeout(() => document.getElementById('l-' + g)?.scrollIntoView({ block: 'center' }), 30);
-  return h('section.lesson', h('p.crumb', topic), h('h1', rule), h('p', `প্রিন্ট করা শিটে: ${where(g)}। এই নিয়মে মোট ${bn(qs.length)}টি প্রশ্ন।`),
-    C.misses(me.state.g[g]) > 0 && h('div.row', h('a.btn.main', { href: '#/practice/' + qs.map(q => q.id).filter(x => C.misses(me.state.g[x]) > 0).slice(0, 40).join(',') }, 'এই নিয়ম প্র্যাকটিস করো')),
+  return h('section.lesson', h('p.crumb', topic), h('h1', rule), h('p', `Printed sheet: ${where(g)}. ${plural(qs.length, 'question')} on this rule.`),
+    C.misses(me.state.g[g]) > 0 && h('div.row', h('a.btn.main', { href: '#/practice/' + qs.map(q => q.id).filter(x => C.misses(me.state.g[x]) > 0).slice(0, 40).join(',') }, 'Practice this rule')),
     items);
 }
 
 // ---------- history ----------
 export function historyPage(state = me.state, own = true) {
-  if (!state.h.length) return own ? missing('এখনো কোনো পরীক্ষা দেওয়া হয়নি।') : h('p', 'এখনো কোনো পরীক্ষা দেওয়া হয়নি।');
+  if (!state.h.length) return own ? missing('এখনো কোনো exam দেওয়া হয়নি।') : h('p', 'এখনো কোনো exam দেওয়া হয়নি।');
   const seen = {}, rows = state.h.map(x => ({ ...x, nth: (seen[x.key] = (seen[x.key] || 0) + 1) })).reverse();
   const s = C.summary(state);
-  return h('section', own && h('h1', `${bn(s.attempts)}টি পরীক্ষা দেওয়া হয়েছে`),
-    h('p.counts', h('b.r', `ঠিক ${bn(s.ok)}`), h('b.w', `ভুল ${bn(s.wrong)}`), h('b.s', `স্কিপ ${bn(s.skip)}`)),
-    h('ul.rows', rows.map(x => h('li', h('a', { href: '#/result/' + x.id }, h('b', x.title, x.kind !== 'practice' && x.nth > 1 && ` (${bn(x.nth)} নম্বর বার)`),
-      h('span', `${day(x.at)}, সময় ${clock(x.ms)}`), h('span.counts', h('b.w', `ভুল ${bn(x.wrong)}`), h('b.s', `স্কিপ ${bn(x.skip)}`), h('b.r', `ঠিক ${bn(x.ok)}/${bn(x.total)}`)))))));
+  return h('section', own && h('h1', `${plural(s.attempts, 'exam')} taken`),
+    h('p.counts', h('b.r', `ঠিক ${s.ok}`), h('b.w', `ভুল ${s.wrong}`), h('b.s', `স্কিপ ${s.skip}`)),
+    h('ul.rows', rows.map(x => h('li', h('a', { href: '#/result/' + x.id }, h('b', titleOf(x), x.kind !== 'practice' && x.nth > 1 && ` (attempt ${x.nth})`),
+      h('span', `${day(x.at)}, time ${clock(x.ms)}`), h('span.counts', h('b.w', `ভুল ${x.wrong}`), h('b.s', `স্কিপ ${x.skip}`), h('b.r', `ঠিক ${x.ok}/${x.total}`)))))));
 }
 
 // ---------- pasting a code from Claude ----------
 export function codeBox({ uid, state, onDone }, api) {
-  const area = h('textarea', { rows: 9, spellcheck: false, 'aria-label': 'Claude-এর দেওয়া কোড', placeholder: 'GX-SET\nনাম: To + ing প্র্যাকটিস\nপ্রশ্ন: 1B45, 2C12, G45x2' });
+  const area = h('textarea', { rows: 9, spellcheck: false, 'aria-label': 'Code from Claude', placeholder: 'GX-SET\nনাম: To + ing Practice\nপ্রশ্ন: 1B45, 2C12, G45x2' });
   const out = h('div', { 'aria-live': 'polite' });
   const check = () => {
     const p = C.parseSet(area.value, me.index), items = C.resolveSet(p, state, me.index), n = items.length + p.extra.length;
     out.replaceChildren(
       p.errors.length ? h('div.notice.bad', h('b', 'এগুলো বাদ যাবে:'), h('ul', p.errors.slice(0, 12).map(e => h('li', e)))) : '',
-      n ? h('p', `${bn(n)}টি প্রশ্ন পাওয়া গেছে${p.extra.length ? `, এর মধ্যে নতুন ${bn(p.extra.length)}টি` : ''}।`) : h('p', 'কোনো প্রশ্নের নম্বর পাওয়া যায়নি। Claude-এর পুরো কোডটা কপি করে বসাও।'),
+      n ? h('p', `${plural(n, 'question')} found${p.extra.length ? `, ${p.extra.length} new` : ''}.`) : h('p', 'কোনো question number পাওয়া যায়নি। Claude-এর পুরো code-টা copy করে paste করো।'),
       n ? h('button.btn.main', { type: 'button', onclick: busy(async () => {
-        const id = newId(), s = { title: p.title || `প্র্যাকটিস, ${day(Date.now())}`, items, extra: p.extra, at: Date.now() };
-        await api.createSet(uid, id, s); area.value = ''; out.replaceChildren(); toast('পরীক্ষা তৈরি হয়েছে'); onDone({ id, ...s });
-      }) }, 'পরীক্ষা তৈরি করো') : '');
+        const id = newId(), s = { title: p.title || `Practice, ${day(Date.now())}`, items, extra: p.extra, at: Date.now() };
+        await api.createSet(uid, id, s); area.value = ''; out.replaceChildren(); toast('Exam created'); onDone({ id, ...s });
+      }) }, 'Create exam') : '');
   };
-  return h('div.code', area, h('button.btn', { type: 'button', onclick: check }, 'কোড দেখে নাও'), out);
+  return h('div.code', area, h('button.btn', { type: 'button', onclick: check }, 'Check code'), out);
 }

@@ -16,9 +16,9 @@ export function buildContent(sheetsJson, examsJson, version) {
   const problems = [];
   const seen = new Set();
   for (const q of [...sheet, ...exams]) {
-    if (seen.has(q.id)) problems.push(`${q.id}: নম্বর দুইবার আছে`);
+    if (seen.has(q.id)) problems.push(`${q.id}: number দুইবার আছে`);
     seen.add(q.id);
-    if (q.options[LETTERS.indexOf(q.answer)] !== q.answer_text) problems.push(`${q.id}: উত্তর option-এর সঙ্গে মেলে না`);
+    if (q.options[LETTERS.indexOf(q.answer)] !== q.answer_text) problems.push(`${q.id}: answer কোনো option-এর সঙ্গে মেলে না`);
   }
   const rules = [], ruleNo = new Map(), g = {};
   for (const q of sheet) {
@@ -29,7 +29,7 @@ export function buildContent(sheetsJson, examsJson, version) {
   const list = new Map();
   for (const q of exams) {
     const ref = g[q.sheet_ref];
-    if (!ref) { problems.push(`${q.id}: শিটে ${q.sheet_ref} নেই`); continue; }
+    if (!ref) { problems.push(`${q.id}: sheet-এ ${q.sheet_ref} নেই`); continue; }
     ref.p = q.sheet_page; ref.e.push(q.id);
     const key = examKey(q.step, q.set, q.exam);
     if (!list.has(key)) list.set(key, { key, step: q.step, set: q.set, exam: q.exam, qs: [] });
@@ -211,8 +211,8 @@ export function parseSet(text, index) {
     if ((m = /^N(\d+)\s*\((G\d+)\)\s*(.+)$/.exec(line))) {
       close();
       cur = { id: 'N' + m[1], g: m[2], q: m[3], o: null, a: '', w: '', n: [], s: 'নতুন' };
-      if (!index.g[m[2]]) { out.errors.push(`${cur.id}: ${m[2]} শিটে নেই`); cur.bad = true; }
-      if (out.extra.some(x => x.id === cur.id)) { out.errors.push(`${cur.id}: একই নম্বর দুইবার`); cur.bad = true; }
+      if (!index.g[m[2]]) { out.errors.push(`${cur.id}: ${m[2]} sheet-এ নেই`); cur.bad = true; }
+      if (out.extra.some(x => x.id === cur.id)) { out.errors.push(`${cur.id}: একই number দুইবার`); cur.bad = true; }
       continue;
     }
     if (cur) {
@@ -232,10 +232,10 @@ export function parseSet(text, index) {
     for (const t of plain.matchAll(/\b(G\d+)(?:\s*[x×]\s*(\d+))?|\b(\d[A-Z]\d+)\b/gi)) {
       if (t[1]) {
         const g = t[1].toUpperCase();
-        if (index.g[g]) out.auto.push([g, Math.min(+(t[2] || 1), 10)]); else out.errors.push(`${g} শিটে নেই`);
+        if (index.g[g]) out.auto.push([g, Math.min(+(t[2] || 1), 10)]); else out.errors.push(`${g} sheet-এ নেই`);
       } else {
         const id = t[3].toUpperCase();
-        if (!docFor(id, index)) out.errors.push(`${id} নামে কোনো প্রশ্ন নেই`);
+        if (!docFor(id, index)) out.errors.push(`${id} নামে কোনো question নেই`);
         else if (!out.ids.includes(id)) out.ids.push(id);
       }
     }

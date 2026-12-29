@@ -23,7 +23,7 @@ export async function content(id) {
     const hit = await idb('readonly', s => s.get(key));
     if (hit) return hit;
     const fresh = await api.getContent(id);
-    if (!fresh) throw new Error('প্রশ্ন পাওয়া যায়নি (' + id + ')');
+    if (!fresh) throw new Error('Question পাওয়া যায়নি (' + id + ')');
     idb('readwrite', s => s.put(fresh, key));
     return fresh;
   })().catch(e => { mem.delete(key); throw e; }));
