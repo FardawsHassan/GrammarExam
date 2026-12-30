@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=df8f020b49';
-import * as C from './core.js?v=df8f020b49';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=df8f020b49';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=322b08bb42';
+import * as C from './core.js?v=322b08bb42';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=322b08bb42';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };

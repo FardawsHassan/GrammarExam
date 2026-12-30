@@ -1,6 +1,6 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=df8f020b49';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=df8f020b49';
+import * as api from './backend.js?v=322b08bb42';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=322b08bb42';
 
 export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
 
@@ -176,8 +176,10 @@ export async function start(user) {
   recent.clear();
   const [admin, rec] = await Promise.all([api.isAdmin(), api.getUser(user.uid)]);
   me.admin = admin;
-  if (!rec) await api.createUser(user, admin);
-  if (!admin && !rec?.approved) return 'pending';
+  let ok = admin || rec?.approved === true;
+  if (!ok && !rec?.blocked && await api.appApproved(user.email)) ok = await api.approveSelf(user, !!rec);
+  if (!rec && (admin || !ok)) await api.createUser(user, admin);
+  if (!ok) return 'pending';
   const [version, state, sets] = await Promise.all([api.getVersion(), api.loadState(user.uid), mySets(user.uid)]);
   me.version = version; me.sets = sets; setsAt = Date.now();
   me.state = unsent().reduce((s, a) => applyAttempt(s, a), state || emptyState());

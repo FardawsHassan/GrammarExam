@@ -1,8 +1,8 @@
-import * as api from './backend.js?v=df8f020b49';
-import { me, forget, setItems } from './store.js?v=df8f020b49';
-import { buildContent, emptyState, newTitle, timesTaken } from './core.js?v=df8f020b49';
-import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=df8f020b49';
-import { weakPage, fullHistoryView, codeBox, missing } from './views.js?v=df8f020b49';
+import * as api from './backend.js?v=322b08bb42';
+import { me, forget, setItems } from './store.js?v=322b08bb42';
+import { buildContent, emptyState, newTitle, timesTaken } from './core.js?v=322b08bb42';
+import { h, plural, day, pct, toast, ask, busy } from './dom.js?v=322b08bb42';
+import { weakPage, fullHistoryView, codeBox, missing } from './views.js?v=322b08bb42';
 
 export function uploadBox() {
   const input = h('input', { type: 'file', accept: '.json', multiple: true, id: 'files' }), out = h('p', { 'aria-live': 'polite' });
@@ -29,8 +29,8 @@ export async function adminPage() {
   ok.sort((a, b) => (prog[b.uid]?.last || 0) - (prog[a.uid]?.last || 0));
   return h('section', h('h1', 'Admin'), h('a.btn.main', { href: '#/admin/new' }, 'Create set'),
     h('div.block', h('h2', `Waiting for approval (${wait.length})`),
-      wait.length ? h('ul.rows', wait.map(u => h('li.user', h('div', h('b', u.name), h('span', u.email)),
-        h('button.btn.main.small', { type: 'button', onclick: busy(async () => { await api.setApproved(u.uid, true); toast(`${u.name} approved`); again(); }) }, 'Approve')))) : h('p', 'No one is waiting.')),
+      wait.length ? h('ul.rows', wait.map(u => h('li.user', h('div', h('b', u.name), h('span', u.email + (u.blocked ? ', access removed' : ''))),
+        h('button.btn.main.small', { type: 'button', onclick: busy(async () => { await api.setApproved(u, true); toast(`${u.name} approved`); again(); }) }, 'Approve')))) : h('p', 'No one is waiting.')),
     h('div.block', h('h2', `Users (${ok.length})`), h('ul.rows', ok.map(u => {
       const p = prog[u.uid], n = p ? p.ok + p.wrong + p.skip : 0;
       return h('li', h('a', { href: '#/admin/' + u.uid }, h('b', u.name), h('span', u.email),
@@ -51,5 +51,5 @@ export async function adminUser(uid) {
       sets.length > 0 && h('ul.rows', sets.map(s => h('li.user', h('div', h('b', newTitle(s.title)), h('span', `${plural(setItems(s).length, 'question')}, taken ${plural(timesTaken(state, 'set:' + s.id), 'time')}`)),
         h('button.btn.small', { type: 'button', onclick: busy(async () => { if (!await ask('Delete this set?', `"${s.title}" delete করলে এর নতুন question-গুলো আর দেখা যাবে না। ভুলের count থাকবে।`, 'Delete')) return; await api.deleteSet(s.id); if (uid === me.user.uid) me.sets = me.sets.filter(x => x.id !== s.id); again(); }) }, 'Delete'))))),
     h('div.block', h('h2', 'Weak areas now'), weakPage(state, u.name, false)),
-    uid !== me.user.uid && h('button.btn', { type: 'button', onclick: busy(async () => { if (!await ask('Remove access?', `${u.name} আর site-এ ঢুকতে পারবে না। History থাকবে।`, 'Remove access')) return; await api.setApproved(uid, false); location.hash = '#/admin'; }) }, 'Remove access'));
+    uid !== me.user.uid && h('button.btn', { type: 'button', onclick: busy(async () => { if (!await ask('Remove access?', `${u.name} আর site-এ ঢুকতে পারবে না। History থাকবে।`, 'Remove access')) return; await api.setApproved({ ...u, uid }, false); location.hash = '#/admin'; }) }, 'Remove access'));
 }

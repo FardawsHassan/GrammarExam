@@ -1,10 +1,11 @@
-// Every Firebase call lives here. All collections start with gx_ and nothing else is read or written.
-import { firebaseConfig } from './config.js?v=df8f020b49';
+// Every Firebase call lives here. All collections start with gx_. The one exception is appApproved,
+// which only reads the signed-in reader's own approval from the MCQ Practice app.
+import { firebaseConfig } from './config.js?v=322b08bb42';
 import {
   initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
-} from './vendor/firebase.js?v=df8f020b49';
-import { applyAttempt, applyReset, summary } from './core.js?v=df8f020b49';
+} from './vendor/firebase.js?v=322b08bb42';
+import { applyAttempt, applyReset, summary } from './core.js?v=322b08bb42';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -24,7 +25,13 @@ export async function isAdmin() {
 
 export const getUser = uid => read('gx_users', uid);
 export const createUser = (u, approved) => setDoc(doc(db, 'gx_users', u.uid), { email: u.email, name: u.name, approved, createdAt: serverTimestamp() });
-export const setApproved = (uid, approved) => updateDoc(doc(db, 'gx_users', uid), { approved });
+/** Removing access also blocks, so that an approval in the app does not let the reader straight back in. */
+export const setApproved = (u, approved) => updateDoc(doc(db, 'gx_users', u.uid), approved && !u.blocked ? { approved } : { approved, blocked: !approved });
+const denied = e => { if (e.code === 'permission-denied') return false; throw e; };
+/** Is this reader approved in the MCQ Practice app? "No" if the app's data is gone or closed. */
+export const appApproved = email => read('approved_users', email).then(d => d?.added === true, denied);
+/** Lets a reader who is approved in the app in without the admin. The Firestore rules check the approval again. */
+export const approveSelf = (u, known) => (known ? updateDoc(doc(db, 'gx_users', u.uid), { approved: true }) : createUser(u, true)).then(() => true, denied);
 export const listUsers = async () => (await getDocs(collection(db, 'gx_users'))).docs.map(d => ({ uid: d.id, ...d.data() }));
 export const listProgress = async () => Object.fromEntries((await getDocs(collection(db, 'gx_progress'))).docs.map(d => [d.id, d.data()]));
 
