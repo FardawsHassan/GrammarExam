@@ -1,8 +1,9 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=d83957a481';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId, sheetExams } from './core.js?v=d83957a481';
+import * as api from './backend.js?v=850d415c18';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId, sheetExams } from './core.js?v=850d415c18';
 
-export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
+/** viewing: the admin is looking at the site as this user; nothing can be saved then. */
+export const me = { user: null, admin: false, viewing: false, state: emptyState(), sets: [], index: null, version: 0 };
 
 // ---------- device cache (IndexedDB; the site still works without it) ----------
 const open = () => new Promise((ok, no) => {
@@ -48,8 +49,9 @@ let setsAt = 0;
 const mySets = async uid => (await api.listSets(uid)).map(s => ({ ...s, title: newTitle(s.title) }));
 /** Picks up sets the admin added while the page was open. */
 export async function refreshSets(now) {
-  if (!now && Date.now() - setsAt < 60000) return;
-  try { me.sets = await mySets(me.user.uid); setsAt = Date.now(); } catch { /* keep the old list */ }
+  if (me.viewing || (!now && Date.now() - setsAt < 60000)) return;
+  const uid = me.user.uid;
+  try { const sets = await mySets(uid); if (me.user.uid === uid) { me.sets = sets; setsAt = Date.now(); } } catch { /* keep the old list */ }
 }
 export const setItems = s => [...s.items, ...s.extra.map(q => s.id + '/' + q.id)];
 export async function sheetRule(g) {
@@ -67,18 +69,20 @@ const ls = {
   del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 };
 const uk = k => `gx:${me.user.uid}:${k}`;
+const seen = new Map(); // drafts while viewing as a user: never written to the device
 export const draft = {
-  get: key => ls.get(uk('d:' + key), null),
-  set: (key, d) => ls.set(uk('d:' + key), d),
-  del: key => ls.del(uk('d:' + key)),
+  get: key => (me.viewing ? seen.get(key) || null : ls.get(uk('d:' + key), null)),
+  set: (key, d) => { if (me.viewing) seen.set(key, d); else ls.set(uk('d:' + key), d); },
+  del: key => { if (me.viewing) seen.delete(key); else ls.del(uk('d:' + key)); },
   all() {
+    if (me.viewing) return [...seen].map(([key, d]) => ({ key, ...d }));
     const p = uk('d:'), out = [];
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(p)) out.push({ key: k.slice(p.length), ...ls.get(k, {}) }); } } catch { /* ignore */ }
     return out.sort((a, b) => b.at - a.at);
   },
 };
 
-export const unsent = () => ls.get(uk('queue'), []);
+export const unsent = () => (me.viewing ? [] : ls.get(uk('queue'), []));
 let flushing = null;
 export function flush() {
   return (flushing ||= (async () => {
@@ -96,6 +100,7 @@ export function flush() {
 }
 const recent = new Map();
 export async function finish(att) {
+  if (me.viewing) throw new Error(VIEW_NOTE);
   ls.set(uk('queue'), [...unsent(), att]);
   me.state = applyAttempt(me.state, att);
   recent.set(att.id, att);
@@ -137,13 +142,16 @@ export function personalOf(step, from = 'A') {
   const due = sets[0]?.auto.stage === 1 && first.length === sets.length && bad(first) && !again.length ? 2 : ready && missed && !mine.length ? 1 : 0;
   return { total: keys.length, done: last.length, ready, last, first, round, missed, n, sets, again, due, old: mine.length > 0 && ready && mine[0].auto.round !== round };
 }
-/** Makes round 1 from the latest answers to the source exams, or round 2 from the latest answers to round 1. */
+/** Makes round 1 from the latest answers to the source exams, or round 2 from the latest answers to round 1.
+    While viewing as a user it is only made on screen: the same exam the user gets on the next visit. */
 export async function makePersonal(step, from, stage) {
+  const { uid } = me.user;
   await refreshSets(true); // another device may have made it already
   const p = personalOf(step, from);
   if (stage === 2 ? p.due !== 2 : !p.ready || !p.missed || (p.n && !p.old)) return;
   const atts = await Promise.all((stage === 2 ? p.first : p.last).map(x => attempt(x.id)));
   if (atts.some(a => !a)) throw new Error('আগের result পাওয়া যায়নি');
+  if (me.user.uid !== uid) return; // the admin opened or left a user's view meanwhile
   const missed = atts.flatMap(a => a.items.filter(i => i.res !== 'r').map(i => i.g));
   const round = stage === 2 ? p.sets[0].auto.round : p.round, n = stage === 2 ? p.n : p.n + 1, at = Date.now();
   const parts = buildPersonal(missed, me.index, hash(me.user.uid + round + from + stage), { from, round: stage });
@@ -151,8 +159,8 @@ export async function makePersonal(step, from, stage) {
     id: `${me.user.uid}-s${step}${from}${stage}-${round}-${i + 1}`, items, extra: [], at, auto: { step, from, stage, round, n, part: i + 1, parts: parts.length },
     title: `Sheet ${step}${from === 'G' ? ', Sheet exam' : ''}, Personalized exam${n > 1 ? ' ' + n : ''}${stage === 2 ? ', Round 2' : ''}${parts.length > 1 ? `, Part ${i + 1}` : ''}`,
   }));
-  await Promise.all(made.map(({ id, ...set }) => api.createSet(me.user.uid, id, set)));
-  me.sets.unshift(...made);
+  if (!me.viewing) await Promise.all(made.map(({ id, ...set }) => api.createSet(uid, id, set)));
+  if (me.user.uid === uid) me.sets.unshift(...made);
 }
 /** Called before a page that shows personalized exams: makes any that is due. A failure is only noted, the page offers a button. */
 export async function duePersonal() {
@@ -174,7 +182,24 @@ export async function resetSet(step, set) {
   keys.forEach(draft.del);
 }
 
+// ---------- the admin looks at the site as one user ----------
+export const VIEW_NOTE = 'এটা শুধু দেখার জন্য, এখানে কিছু save হয় না।';
+let own = null; // the admin's own data meanwhile
+/** user: {uid, name, email}. Every page then draws from this user's data, until leaveView. */
+export async function viewAs(user) {
+  if (!await flush()) throw new Error('Internet পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করো।');
+  const [state, sets] = await Promise.all([api.loadState(user.uid), mySets(user.uid)]);
+  while (flushing) await flushing;
+  own = { ...me }; seen.clear(); api.lock(true);
+  Object.assign(me, { user, admin: false, viewing: true, state: state || emptyState(), sets });
+}
+export function leaveView() {
+  if (!own) return;
+  Object.assign(me, own); own = null; setsAt = 0; api.lock(false);
+}
+
 export async function start(user) {
+  leaveView();
   Object.assign(me, { user, admin: false, state: emptyState(), sets: [], index: null, version: 0 });
   recent.clear();
   const [admin, rec] = await Promise.all([api.isAdmin(), api.getUser(user.uid)]);

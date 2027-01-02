@@ -1,6 +1,6 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=d83957a481';
-import * as C from './core.js?v=d83957a481';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=d83957a481';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory, VIEW_NOTE } from './store.js?v=850d415c18';
+import * as C from './core.js?v=850d415c18';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, explain, lookDialog } from './dom.js?v=850d415c18';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
@@ -10,6 +10,8 @@ const examTitle = x => `Sheet ${x.step}, ${setName(x.set)}${x.set === 'G' ? '' :
 const PRACTICE = 'Practice your weak areas';
 /** Built from the key, so attempts saved under an older wording show today's names too. */
 export const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : C.newTitle(a.title); };
+/** True, with a note, when the admin is only looking at the site as a user. */
+const onlyLooking = () => me.viewing && (toast(VIEW_NOTE), true);
 const shortId = id => id.split('/').pop();
 export const counts = c => h('span.counts', [['w', 'ভুল'], ['s', 'স্কিপ'], ['r', 'ঠিক']].map(([k, t]) => c[k] > 0 && h('b.' + k, `${t} ${c[k]}`)));
 
@@ -39,6 +41,7 @@ export function home() {
     const list = me.index.exams.filter(x => x.step === step && x.set === set), all = list.every(x => C.timesTaken(st, x.key));
     const name = `Sheet ${step}, ${setName(set)}`, used = list.some(x => C.timesTaken(st, x.key) || draft.get(x.key));
     const reset = busy(async () => {
+      if (onlyLooking()) return;
       if (!await ask(`Reset ${name}?`, `এই set-এর সব exam আবার নতুনের মতো হয়ে যাবে, আর এর ভুলগুলো Weak areas থেকে বাদ যাবে।${'AG'.includes(set) ? ` ${setName(set)} থেকে তৈরি Personalized exam-ও মুছে যাবে।` : ''} পুরোনো result History-তে থাকবে।`, 'Reset')) return;
       await resetSet(step, set); toast(`${name} reset`); again();
     });
@@ -105,7 +108,7 @@ function runner({ key, kind, title, qs, back, keep }) {
   const d = draft.get(key) || { picks: {}, ms: 0, at: Date.now() };
   const picks = d.picks;
   let last = Date.now(), over = false;
-  const save = () => { if (!over) draft.set(key, { ...keep, picks, ms: d.ms, at: Date.now() }); };
+  const save = () => { if (!over && !me.viewing) draft.set(key, { ...keep, picks, ms: d.ms, at: Date.now() }); };
   const time = h('span.time', clock(d.ms)), done = h('span'), prog = h('i');
   const tick = setInterval(() => {
     if (!root.isConnected) { clearInterval(tick); return; }
@@ -119,6 +122,7 @@ function runner({ key, kind, title, qs, back, keep }) {
     qs.forEach((q, i) => map.children[i].classList.toggle('on', !!picks[q.id]));
   };
   const submit = busy(async () => {
+    if (onlyLooking()) return;
     const left = qs.length - Object.keys(picks).length;
     if (!await ask('Submit exam?', left ? `${left}টা question-এর answer দাওনি। এগুলো স্কিপ হিসেবে Weak areas-এ যাবে।` : 'সব question-এর answer দেওয়া হয়েছে।', 'Submit')) return;
     over = true; clearInterval(tick);
@@ -230,9 +234,10 @@ export async function practice(only) {
   if (!d.ids.length) return missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা exam দাও।');
   const qs = await questions(d.ids);
   let t = Date.now();
-  const save = () => draft.set('practice', { ...d, at: Date.now() });
+  const save = () => !me.viewing && draft.set('practice', { ...d, at: Date.now() });
   const box = h('div'), count = h('span');
   const end = busy(async () => {
+    if (onlyLooking()) { go(''); return; }
     // Only questions that were actually shown are counted.
     const shown = qs.slice(0, d.pos);
     draft.del('practice');
@@ -302,27 +307,50 @@ export async function result(id) {
 }
 
 // ---------- mistakes ----------
-export function weakPage(state = me.state, name = me.user.name, own = true) {
-  const rules = C.weakList(state), qs = C.weakQuestions(state);
+/** One missed question written out: each wrong answer given in red, a skip in amber, the right answer in green.
+    asked: its answers, oldest first. id: false where the number already stands above it. */
+function missed(id, asked, { given = 'Answer given', number = true } = {}) {
+  const box = h('div.miss'), picks = {}, skips = asked.filter(x => x.res === 's').length;
+  for (const x of asked) if (x.res === 'w') picks[x.pick] = (picks[x.pick] || 0) + 1;
+  questions([id]).then(([q]) => {
+    if (!q) { box.append(h('p', 'এই question-এর set-টা delete করা হয়েছে।')); return; }
+    const line = (k, label, L, n) => h('p.ans.' + k, h('b', label), h('span', L ? `${L}) ${q.o[C.LETTERS.indexOf(L)]}` : 'No answer', n > 1 && ` (${n} বার)`));
+    box.append(h('p.ask', number && h('span.id', shortId(id)), number && ' ', q.q),
+      ...Object.entries(picks).map(([L, n]) => line('w', given, L, n)), ...(skips ? [line('s', 'স্কিপ', '', skips)] : []),
+      line('r', 'Correct answer', q.a));
+  }).catch(e => box.append(h('p', explain(e))));
+  return box;
+}
+const isMissed = asked => asked.some(x => x.res !== 'r');
+/** atts: for the admin's page about a user, all results of that user. Without it, the reader's own page. */
+export async function weakPage(state = me.state, name = me.user.name, atts) {
+  const own = !atts, rules = C.weakList(state), qs = C.weakQuestions(state);
   if (!rules.length) return own ? missing('এখনো কোনো ভুল জমা হয়নি। আগে একটা exam দাও।') : h('p', 'এই user-এর এখনো কোনো ভুল নেই।');
-  const list = h('div');
-  const ruleRow = x => { const [t, r] = ruleName(x.g); return h('li', h('a', { href: '#/lesson/' + x.g }, h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x))); };
-  const qRow = x => {
-    const body = h('div');
-    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q, undefined, { state }) : h('p', 'এই question-এর set-টা delete করা হয়েছে।')); } } },
-      h('summary', h('b', h('span.id', shortId(x.id))), h('span', ruleName(x.g).join(', ')), counts(x)), body);
-    return h('li', det);
+  const log = new Map(C.historyLog((atts || await fullHistory({ h: C.live(state) })).filter(a => !a.old)).map(x => [x.g, x.q])), asked = Object.assign({}, ...log.values());
+  const list = h('div'), given = own ? 'Your answer' : undefined;
+  const ruleRow = x => {
+    const [t, r] = ruleName(x.g), some = Object.entries(log.get(x.g) || {}).filter(([, a]) => isMissed(a));
+    return h('li', h('a', { href: '#/lesson/' + x.g }, h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x)), some.map(([id, a]) => missed(id, a, { given })));
   };
-  const views = [() => pages(rules, ruleRow), () => pages(qs, qRow)];
-  const tab = (label, i) => h('button.tab', { type: 'button', 'aria-pressed': String(!i), onclick: e => { press(e); list.replaceChildren(views[i]()); } }, label);
-  list.append(views[0]());
+  // The question stands written out below its number; opening it shows the full question with its explanation instead.
+  const qRow = x => {
+    const body = h('div'), a = asked[x.id] || [];
+    const det = h('details', { ontoggle: async () => { if (det.open && !body.firstChild) { const [q] = await questions([x.id]); body.append(q ? solved(q, a.findLast(o => o.res !== 'r')?.pick, { state }) : h('p', 'এই question-এর set-টা delete করা হয়েছে।')); } } },
+      h('summary', h('b', h('span.id', shortId(x.id))), h('span', ruleName(x.g).join(', ')), counts(x)), body);
+    return h('li', det, missed(x.id, a, { given, number: false }));
+  };
+  const tabOf = (label, rows, make) => [`${label} (${rows.length})`, () => pages(rows, make, 10), rows.length];
+  const all = (own ? [tabOf('Rules', rules, ruleRow), tabOf('Questions', qs, qRow)]
+    : [tabOf('Questions', qs, qRow), tabOf('ভুল', qs.filter(x => x.w), qRow), tabOf('স্কিপ', qs.filter(x => x.s), qRow), tabOf('Rules', rules, ruleRow)]).filter(x => x[2]);
+  const tab = (label, i) => h('button.tab', { type: 'button', 'aria-pressed': String(!i), onclick: e => { press(e); list.replaceChildren(all[i][1]()); } }, label);
+  list.append(all[0][1]());
   return h('section',
     own && h('h1', plural(rules.length, 'weak rule')),
     own && h('p', 'যেটা বেশিবার ভুল বা স্কিপ হয়েছে সেটা আগে। চাপলে rule-টা খুলবে।'),
     h('div.row', own && h('a.btn.main', { href: '#/practice' }, 'Start practice'),
       h('button.btn' + (own ? '' : '.main'), { type: 'button', onclick: async () => { if (await copy(C.weakReport(name, state, me.index))) toast('Copied. এবার Claude-এ paste করো।'); } }, 'Copy weak areas'),
       own && h('a.btn', { href: '#/code' }, 'Paste code')),
-    h('div.tabs', tab(`Rules (${rules.length})`, 0), tab(`Questions (${qs.length})`, 1)), list);
+    h('div.tabs', all.map(([label], i) => tab(label, i))), list);
 }
 
 // ---------- lesson: the part of the sheet a question comes from ----------
@@ -353,9 +381,9 @@ export function historyPage(state = me.state, own = true) {
 }
 
 // ---------- everything one user ever answered (admin) ----------
-export async function fullHistoryView(state, name) {
+export async function fullHistoryView(state, name, results) {
   if (!state.h.length) return h('p', 'এখনো কোনো exam দেওয়া হয়নি।');
-  const atts = (await fullHistory(state)).map(a => ({ ...a, title: titleOf(a) })), log = C.historyLog(atts);
+  const atts = results.map(a => ({ ...a, title: titleOf(a) })), log = C.historyLog(atts);
   const sum = k => atts.reduce((n, a) => n + a[k], 0), asked = log.reduce((n, x) => n + Object.keys(x.q).length, 0);
   const own = [...new Set(atts.flatMap(a => a.items.map(i => i.id)))].filter(id => id.includes('/'));
   const text = C.historyReport(name, atts, me.index, new Map((await questions(own)).map(q => [q.id, q])));
@@ -368,7 +396,8 @@ export async function fullHistoryView(state, name) {
       body.append(...ids.map(id => h('div.asked', x.q[id].length > 1 && h('p', `${x.q[id].length} times: `, h('span.counts', x.q[id].map(mark))),
         qs.has(id) ? solved(qs.get(id), x.q[id].at(-1).pick, { state }) : h('p', 'এই question-এর set-টা delete করা হয়েছে।'))));
     } }, h('summary', h('b', h('span.id', x.g), ' ', r), h('span', t), counts(x)), body);
-    return h('li', det);
+    // The missed ones stand written out below the rule; opening it shows every question of the rule instead.
+    return h('li', det, Object.keys(x.q).filter(id => isMissed(x.q[id])).map(id => missed(id, x.q[id])));
   };
   const box = h('div'), views = { exams: () => historyPage(state, false), questions: () => pages(log, row) };
   const tab = (key, label) => h('button.tab', { type: 'button', 'aria-pressed': String(key === 'exams'), onclick: e => { press(e); box.replaceChildren(views[key]()); } }, label);

@@ -1,16 +1,21 @@
 // Every Firebase call lives here. All collections start with gx_. The one exception is appApproved,
 // which only reads the signed-in reader's own approval from the MCQ Practice app.
-import { firebaseConfig } from './config.js?v=d83957a481';
+import { firebaseConfig } from './config.js?v=850d415c18';
 import {
   initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
-  getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
-} from './vendor/firebase.js?v=d83957a481';
-import { applyAttempt, applyReset, summary } from './core.js?v=d83957a481';
+  getFirestore, doc, getDoc, setDoc as fbSet, updateDoc as fbUpdate, deleteDoc as fbDelete, getDocs, collection, query, where, runTransaction as fbRun, serverTimestamp,
+} from './vendor/firebase.js?v=850d415c18';
+import { applyAttempt, applyReset, summary } from './core.js?v=850d415c18';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const read = async (...path) => { const s = await getDoc(doc(db, ...path)); return s.exists() ? s.data() : null; };
+/** Every write goes through these four. While the admin looks at the site as a user (viewAs in store.js) all of them refuse. */
+let locked = false;
+export const lock = on => { locked = on; };
+const write = fn => async (...a) => { if (locked) throw new Error('User view-এ কিছু save বা বদলানো যায় না।'); return fn(...a); };
+const setDoc = write(fbSet), updateDoc = write(fbUpdate), deleteDoc = write(fbDelete), runTransaction = write(fbRun);
 const parse = d => (d ? JSON.parse(d.data) : null);
 
 export const onUser = cb => onAuthStateChanged(auth, u => cb(u && { uid: u.uid, email: u.email, name: u.displayName || u.email }));

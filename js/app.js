@@ -1,9 +1,9 @@
-import * as api from './backend.js?v=d83957a481';
-import { me, start, flush, forget, refreshSets, duePersonal } from './store.js?v=d83957a481';
-import * as V from './views.js?v=d83957a481';
-import { adminPage, adminUser, uploadBox } from './admin.js?v=d83957a481';
-import { makerPage } from './maker.js?v=d83957a481';
-import { h, busy, explain, lookDialog } from './dom.js?v=d83957a481';
+import * as api from './backend.js?v=850d415c18';
+import { me, start, flush, forget, refreshSets, duePersonal, leaveView } from './store.js?v=850d415c18';
+import * as V from './views.js?v=850d415c18';
+import { adminPage, adminUser, uploadBox } from './admin.js?v=850d415c18';
+import { makerPage } from './maker.js?v=850d415c18';
+import { h, busy, explain, lookDialog } from './dom.js?v=850d415c18';
 
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let ready = false, turn = 0;
@@ -19,13 +19,17 @@ const routes = {
 
 function drawNav(on) {
   const link = (p, t) => h('a', { href: '#/' + p, 'aria-current': on === p ? 'page' : null }, t);
+  document.getElementById('viewing')?.remove();
+  document.body.toggleAttribute('data-viewing', me.viewing);
+  if (me.viewing) nav.before(h('div', { id: 'viewing' }, h('span', 'Viewing as ', h('b', me.user.name)), h('small', 'Read only'), h('a', { href: '#/admin/' + me.user.uid }, 'Exit')));
   nav.replaceChildren(link('', 'Exams'), link('weak', 'Weak areas'), link('history', 'History'), me.admin ? link('admin', 'Admin') : '',
-    h('button.link', { type: 'button', onclick: () => lookDialog(h('button.btn', { type: 'button', onclick: busy(async e => { const d = e.currentTarget.closest('dialog'); await forget(); await api.signOut(); d.close(); }) }, 'Log out')) }, 'Settings'));
+    h('button.link', { type: 'button', onclick: () => lookDialog(!me.viewing && h('button.btn', { type: 'button', onclick: busy(async e => { const d = e.currentTarget.closest('dialog'); await forget(); await api.signOut(); d.close(); }) }, 'Log out')) }, 'Settings'));
 }
 
 async function render() {
   if (!ready) return;
   const mine = ++turn, [name, ...rest] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/');
+  if (name === 'admin') leaveView(); // the way out of a user's view
   document.body.dataset.page = name || 'home';
   drawNav(name === 'topics' ? '' : name);
   const slow = setTimeout(() => { if (mine === turn) main.replaceChildren(spinner()); }, 150);
@@ -40,7 +44,7 @@ window.addEventListener('hashchange', render);
 window.addEventListener('online', () => { if (ready) flush(); });
 
 const spinner = () => h('div.loading', { role: 'status', 'aria-label': 'Loading' });
-const plain = (...kids) => { ready = false; turn++; nav.replaceChildren(); document.body.dataset.page = 'door'; main.replaceChildren(h('section.door', ...kids)); };
+const plain = (...kids) => { ready = false; turn++; document.getElementById('viewing')?.remove(); nav.replaceChildren(); document.body.dataset.page = 'door'; main.replaceChildren(h('section.door', ...kids)); };
 const out = () => h('button.link', { type: 'button', onclick: () => api.signOut() }, 'Use another account');
 
 async function enter(user) {

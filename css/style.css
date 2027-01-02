@@ -130,6 +130,17 @@ section > .tabs { margin-top: 2rem; }
 .tab:hover { color: var(--pen); }
 .tab[aria-pressed=true] { background: var(--pen-tint); border-color: var(--pen); color: var(--pen); }
 
+/* A missed question written out: the answer given in red, a skip in amber, the right answer in green. */
+.miss { padding: .25rem 0 .5rem; } .miss:last-child { padding-bottom: 1rem; } .miss + .miss { border-top: 1px dashed var(--line); padding-top: .6rem; } .rows details[open] ~ .miss { display: none; }
+.ask { font-size: 1.125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.ans { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0 .75rem; margin-top: .35rem; padding: .35rem .75rem; border-radius: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.ans b { font-size: .875rem; line-height: 1.7; } .ans.w { background: var(--wrong-tint); } .ans.w b { color: var(--wrong); } .ans.s { background: var(--skip-tint); } .ans.s b { color: var(--skip); } .ans.r { background: var(--right-tint); } .ans.r b { color: var(--right); }
+
+/* The admin is looking at the site as a user. */
+#viewing { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: .75rem; height: 2.75rem; padding: 0 max(1rem, calc((100% - 828px) / 2)); background: var(--ink); color: var(--card); }
+#viewing span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #viewing small { flex: none; opacity: .75; } #viewing a { margin-left: auto; color: inherit; font-weight: 600; }
+[data-viewing] .bar { top: 2.75rem; } [data-viewing] aside { top: 8.25rem; max-height: calc(100vh - 9.75rem); }
+
 /* questions
    Reading order is set by size, weight and brightness together:
    1 the question, 2 the right answer (then the reader's own), 3 the reason, 4 the rule note, 5 numbers, source, link, other options. */
@@ -261,10 +272,11 @@ dialog p { margin: .5rem 0 1.25rem; }
   .startbar { bottom: calc(3.1rem + env(safe-area-inset-bottom)); }
   .rows a, .rows summary { grid-template-columns: minmax(0, 1fr); }
   .rows a > .counts, .rows summary > .counts { grid-area: auto; margin-top: .4rem; }
+  .mapopen aside, [data-viewing] .mapopen aside { top: auto; max-height: 65vh; }
   .topics li { grid-template-columns: minmax(0, 1fr) auto; } .topics i { display: none; }
 }
 @media (max-width: 560px) {
-  .pair, .opts, .topicpick { grid-template-columns: 1fr; }
+  .pair, .opts, .topicpick, .ans { grid-template-columns: 1fr; }
   .bar { gap: 8px; } .bar .btn { padding: 8px; }
   .solved .opts li { flex-wrap: wrap; } .solved .opts li span { flex: 1; } .solved .opts em { flex: 1 0 100%; max-width: none; text-align: left; margin: -.4rem 0 0; padding-left: 2.5rem; }
   .btn.main:not(.small) { width: 100%; text-align: center; }
