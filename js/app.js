@@ -1,9 +1,9 @@
-import * as api from './backend.js?v=850d415c18';
-import { me, start, flush, forget, refreshSets, duePersonal, leaveView } from './store.js?v=850d415c18';
-import * as V from './views.js?v=850d415c18';
-import { adminPage, adminUser, uploadBox } from './admin.js?v=850d415c18';
-import { makerPage } from './maker.js?v=850d415c18';
-import { h, busy, explain, lookDialog } from './dom.js?v=850d415c18';
+import * as api from './backend.js?v=f81b131fb5';
+import { me, start, flush, forget, refreshSets, duePersonal, leaveView } from './store.js?v=f81b131fb5';
+import * as V from './views.js?v=f81b131fb5';
+import { adminPage, adminUser, uploadBox } from './admin.js?v=f81b131fb5';
+import { makerPage } from './maker.js?v=f81b131fb5';
+import { h, busy, explain, lookDialog } from './dom.js?v=f81b131fb5';
 
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 let ready = false, turn = 0;

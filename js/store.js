@@ -1,6 +1,6 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=850d415c18';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId, sheetExams } from './core.js?v=850d415c18';
+import * as api from './backend.js?v=f81b131fb5';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId, sheetExams } from './core.js?v=f81b131fb5';
 
 /** viewing: the admin is looking at the site as this user; nothing can be saved then. */
 export const me = { user: null, admin: false, viewing: false, state: emptyState(), sets: [], index: null, version: 0 };

@@ -131,7 +131,7 @@ section > .tabs { margin-top: 2rem; }
 .tab[aria-pressed=true] { background: var(--pen-tint); border-color: var(--pen); color: var(--pen); }
 
 /* A missed question written out: the answer given in red, a skip in amber, the right answer in green. */
-.miss { padding: .25rem 0 .5rem; } .miss:last-child { padding-bottom: 1rem; } .miss + .miss { border-top: 1px dashed var(--line); padding-top: .6rem; } .rows details[open] ~ .miss { display: none; }
+.miss { padding: .25rem 0 .5rem; } .miss:last-child { padding-bottom: 1rem; } .miss:has(+ .miss) { padding-bottom: 1.25rem; } .miss + .miss { border-top: 1px dashed var(--line); padding-top: 1.1rem; } .rows details[open] ~ .miss { display: none; }
 .ask { font-size: 1.125rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .ans { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0 .75rem; margin-top: .35rem; padding: .35rem .75rem; border-radius: 8px; line-height: 1.5; overflow-wrap: anywhere; }
 .ans b { font-size: .875rem; line-height: 1.7; } .ans.w { background: var(--wrong-tint); } .ans.w b { color: var(--wrong); } .ans.s { background: var(--skip-tint); } .ans.s b { color: var(--skip); } .ans.r { background: var(--right-tint); } .ans.r b { color: var(--right); }
