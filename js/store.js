@@ -1,6 +1,6 @@
 // The signed-in user's data, and question lookup with a cache on the device.
-import * as api from './backend.js?v=322b08bb42';
-import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId } from './core.js?v=322b08bb42';
+import * as api from './backend.js?v=d83957a481';
+import { applyAttempt, buildPersonal, docFor, emptyState, hash, live, newTitle, sheetDocId, sheetExams } from './core.js?v=d83957a481';
 
 export const me = { user: null, admin: false, state: emptyState(), sets: [], index: null, version: 0 };
 
@@ -123,47 +123,50 @@ export async function fullHistory(state) {
 }
 
 // ---------- the personalized exam of a sheet ----------
-/** Where a reader stands with one sheet: how much of Set A is done, and the personalized exam made from it. */
-export function personalOf(step) {
-  const keys = me.index.exams.filter(e => e.step === step && e.set === 'A').map(e => e.key);
-  const done = live(me.state), last = keys.map(k => done.findLast(x => x.key === k)).filter(Boolean);
-  const round = hash(last.map(x => x.id).join()).toString(36);
-  const mine = me.sets.filter(s => s.auto?.step === step && s.at > (me.state.z?.[step + 'A'] || 0)).sort((a, b) => b.auto.n - a.auto.n || a.auto.part - b.auto.part);
-  return {
-    total: keys.length, done: last.length, ready: last.length === keys.length, last, round,
-    missed: last.reduce((n, x) => n + x.wrong + x.skip, 0),
-    n: mine[0]?.auto.n || 0, sets: mine.filter(s => s.auto.n === mine[0].auto.n), old: mine.length > 0 && mine[0].auto.round !== round,
-  };
+// It is made after every Set A exam (from "A") or every sheet exam (from "G") of a sheet is finished.
+// auto.stage 1 is round 1, 2 is round 2. Exams made before 2 Jan 2027 have neither field: they count as from "A" and get no round 2.
+/** Where a reader stands: how much of the source is done, the newest exam made from it, and what has to be made now (due: 1, 2 or 0). */
+export function personalOf(step, from = 'A') {
+  const keys = me.index.exams.filter(e => e.step === step && e.set === from).map(e => e.key), done = live(me.state);
+  const lastOf = list => list.map(k => done.findLast(x => x.key === k)).filter(Boolean), last = lastOf(keys);
+  const round = hash(last.map(x => x.id).join()).toString(36), bad = list => list.reduce((n, x) => n + x.wrong + x.skip, 0);
+  const mine = me.sets.filter(s => s.auto?.step === step && (s.auto.from || 'A') === from && s.at > (me.state.z?.[step + from] || 0))
+    .sort((a, b) => b.auto.n - a.auto.n || a.auto.part - b.auto.part);
+  const n = mine[0]?.auto.n || 0, sets = mine.filter(s => s.auto.n === n && s.auto.stage !== 2), again = mine.filter(s => s.auto.n === n && s.auto.stage === 2);
+  const first = lastOf(sets.map(s => 'set:' + s.id)), ready = last.length === keys.length, missed = bad(last);
+  const due = sets[0]?.auto.stage === 1 && first.length === sets.length && bad(first) && !again.length ? 2 : ready && missed && !mine.length ? 1 : 0;
+  return { total: keys.length, done: last.length, ready, last, first, round, missed, n, sets, again, due, old: mine.length > 0 && ready && mine[0].auto.round !== round };
 }
-/** Makes the personalized exam from the latest answers to every Set A exam of the sheet. */
-export async function makePersonal(step) {
+/** Makes round 1 from the latest answers to the source exams, or round 2 from the latest answers to round 1. */
+export async function makePersonal(step, from, stage) {
   await refreshSets(true); // another device may have made it already
-  const p = personalOf(step);
-  if (!p.ready || !p.missed || (p.sets.length && !p.old)) return;
-  const atts = await Promise.all(p.last.map(x => attempt(x.id)));
-  if (atts.some(a => !a)) throw new Error('Set A-র result পাওয়া যায়নি');
+  const p = personalOf(step, from);
+  if (stage === 2 ? p.due !== 2 : !p.ready || !p.missed || (p.n && !p.old)) return;
+  const atts = await Promise.all((stage === 2 ? p.first : p.last).map(x => attempt(x.id)));
+  if (atts.some(a => !a)) throw new Error('আগের result পাওয়া যায়নি');
   const missed = atts.flatMap(a => a.items.filter(i => i.res !== 'r').map(i => i.g));
-  const parts = buildPersonal(missed, me.index, hash(me.user.uid + p.round)), at = Date.now(), n = p.n + 1;
+  const round = stage === 2 ? p.sets[0].auto.round : p.round, n = stage === 2 ? p.n : p.n + 1, at = Date.now();
+  const parts = buildPersonal(missed, me.index, hash(me.user.uid + round + from + stage), { from, round: stage });
   const made = parts.map((items, i) => ({
-    id: `${me.user.uid}-s${step}-${p.round}-${i + 1}`, items, extra: [], at, auto: { step, round: p.round, n, part: i + 1, parts: parts.length },
-    title: `Sheet ${step}, Personalized exam${n > 1 ? ' ' + n : ''}${parts.length > 1 ? `, Part ${i + 1}` : ''}`,
+    id: `${me.user.uid}-s${step}${from}${stage}-${round}-${i + 1}`, items, extra: [], at, auto: { step, from, stage, round, n, part: i + 1, parts: parts.length },
+    title: `Sheet ${step}${from === 'G' ? ', Sheet exam' : ''}, Personalized exam${n > 1 ? ' ' + n : ''}${stage === 2 ? ', Round 2' : ''}${parts.length > 1 ? `, Part ${i + 1}` : ''}`,
   }));
   await Promise.all(made.map(({ id, ...set }) => api.createSet(me.user.uid, id, set)));
   me.sets.unshift(...made);
 }
 /** Called before a page that shows personalized exams: makes any that is due. A failure is only noted, the page offers a button. */
 export async function duePersonal() {
-  for (const step of [1, 2, 3, 4]) {
-    const p = personalOf(step);
-    if (p.ready && p.missed && !p.sets.length) try { await makePersonal(step); } catch (e) { console.warn('personalized exam', e); }
+  for (const step of [1, 2, 3, 4]) for (const from of ['A', 'G']) {
+    const { due } = personalOf(step, from);
+    if (due) try { await makePersonal(step, from, due); } catch (e) { console.warn('personalized exam', e); }
   }
 }
 
-/** Makes a set look untouched again. Resetting Set A also clears the personalized exam made from it. */
+/** Makes a set look untouched again. Resetting Set A or the sheet exam also clears the personalized exam made from it. */
 export async function resetSet(step, set) {
   if (!await flush()) throw new Error('Internet নেই। Result save হওয়ার পর reset করা যাবে।');
   const keys = new Set(me.index.exams.filter(e => e.step === step && e.set === set).map(e => e.key));
-  if (set === 'A') for (const s of me.sets) if (s.auto?.step === step) keys.add('set:' + s.id);
+  for (const s of me.sets) if (s.auto?.step === step && (s.auto.from || 'A') === set) keys.add('set:' + s.id);
   const state = await api.loadState(me.user.uid) || emptyState(); // another device may have added results
   const atts = await Promise.all(live(state).filter(x => keys.has(x.key)).map(x => attempt(x.id)));
   if (atts.some(a => !a)) throw new Error('পুরোনো result পাওয়া যায়নি');
@@ -184,7 +187,8 @@ export async function start(user) {
   me.version = version; me.sets = sets; setsAt = Date.now();
   me.state = unsent().reduce((s, a) => applyAttempt(s, a), state || emptyState());
   if (!version) return 'empty';
-  me.index = await content('index');
+  const index = await content('index');
+  me.index = { ...index, exams: [...index.exams, ...sheetExams(index)] };
   flush();
   return 'ready';
 }

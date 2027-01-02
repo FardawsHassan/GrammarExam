@@ -1,11 +1,11 @@
 // Every Firebase call lives here. All collections start with gx_. The one exception is appApproved,
 // which only reads the signed-in reader's own approval from the MCQ Practice app.
-import { firebaseConfig } from './config.js?v=322b08bb42';
+import { firebaseConfig } from './config.js?v=d83957a481';
 import {
   initializeApp, getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, runTransaction, serverTimestamp,
-} from './vendor/firebase.js?v=322b08bb42';
-import { applyAttempt, applyReset, summary } from './core.js?v=322b08bb42';
+} from './vendor/firebase.js?v=d83957a481';
+import { applyAttempt, applyReset, summary } from './core.js?v=d83957a481';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

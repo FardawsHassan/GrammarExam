@@ -1,9 +1,9 @@
 // Admin page: write new questions (or add existing ones by number) and assign them to one or more users.
-import * as api from './backend.js?v=322b08bb42';
-import { me, sheetRule, questions } from './store.js?v=322b08bb42';
-import * as C from './core.js?v=322b08bb42';
-import { h, plural, day, newId, toast, busy } from './dom.js?v=322b08bb42';
-import { solved } from './views.js?v=322b08bb42';
+import * as api from './backend.js?v=d83957a481';
+import { me, sheetRule, questions } from './store.js?v=d83957a481';
+import * as C from './core.js?v=d83957a481';
+import { h, plural, day, newId, toast, busy } from './dom.js?v=d83957a481';
+import { solved } from './views.js?v=d83957a481';
 
 const KEY = 'gx:maker';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };

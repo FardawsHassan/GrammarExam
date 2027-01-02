@@ -196,17 +196,31 @@ export function shuffle(list, seed) {
   }
   return a;
 }
-/** Questions for each missed sheet number: one from Set B, one from Set C and the sheet's own.
-    A number with no question in Set C gets the Set A question that was missed instead, never another rule's.
-    Returns the exam in parts of about `size` questions, shuffled, with each number's questions kept in one part. */
-export function buildPersonal(missed, index, seed, size = 100) {
-  const list = [...new Set(missed)].filter(g => index.g[g]);
-  const groups = list.map(g => {
-    const from = set => index.g[g].e.filter(id => id[1] === set);
-    return [...from('B').slice(0, 1), ...[...from('C'), ...from('A')].slice(0, 1), g];
+/** The exams on the sheet's own questions, called set "G": each sheet shuffled as a whole like Set A, and split into as many exams as Set A has.
+    The seed is fixed, so the order is the same every time and for everyone; changing it would move questions between exams. No upload needed. */
+export function sheetExams(index) {
+  return [1, 2, 3, 4].flatMap(step => {
+    const gs = shuffle(Object.keys(index.g).filter(g => index.g[g].s === step).sort((a, b) => a.slice(1) - b.slice(1)), step);
+    const parts = index.exams.filter(x => x.step === step && x.set === 'A').length;
+    return Array.from({ length: parts }, (_, i) => {
+      const ids = gs.slice(Math.round(i * gs.length / parts), Math.round((i + 1) * gs.length / parts));
+      return { key: examKey(step, 'G', i + 1), step, set: 'G', exam: i + 1, n: ids.length, ids };
+    });
   });
-  const mixed = shuffle(groups, seed), parts = Math.max(1, Math.ceil(mixed.length * 3 / (size * 1.1)));
-  return Array.from({ length: list.length ? parts : 0 }, (_, i) => shuffle(mixed.filter((_, k) => k % parts === i).flat(), seed + i + 1));
+}
+/** The questions one missed sheet number gets. from: what was finished, Set "A" or the sheet's own exams ("G").
+    Round 1 after that, round 2 for the numbers missed again in round 1. No question comes twice, and none from another number. */
+export function personalIds(g, index, from, round) {
+  const one = set => index.g[g].e.find(id => id[1] === set), a = one('A'), b = one('B'), c = one('C');
+  const plan = from === 'A' ? [[b, c || g], [a, c && g]] : [[a, b], [c, g]];
+  return plan[round - 1].filter(Boolean);
+}
+/** The personalized exam for the missed sheet numbers, in parts of about `size` questions, shuffled,
+    with each number's questions kept in one part. */
+export function buildPersonal(missed, index, seed, { from = 'A', round = 1, size = 100 } = {}) {
+  const groups = [...new Set(missed)].filter(g => index.g[g]).map(g => personalIds(g, index, from, round)).filter(x => x.length);
+  const mixed = shuffle(groups, seed), parts = Math.ceil(mixed.flat().length / (size * 1.1));
+  return Array.from({ length: parts }, (_, i) => shuffle(mixed.filter((_, k) => k % parts === i).flat(), seed + i + 1));
 }
 
 // ---------- an exam on chosen topics ----------

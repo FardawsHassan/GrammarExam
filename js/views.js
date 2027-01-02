@@ -1,11 +1,12 @@
-import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=322b08bb42';
-import * as C from './core.js?v=322b08bb42';
-import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=322b08bb42';
+import { me, content, questions, setItems, sheetRule, draft, unsent, finish, flush, attempt, personalOf, makePersonal, duePersonal, resetSet, fullHistory } from './store.js?v=d83957a481';
+import * as C from './core.js?v=d83957a481';
+import { h, plural, clock, day, pct, newId, toast, copy, ask, busy, lookDialog } from './dom.js?v=d83957a481';
 
 const go = path => { location.hash = '#/' + path; };
 const ruleName = g => { const x = me.index.g[g]; return x ? me.index.rules[x.r] : ['', '']; };
 const where = g => { const x = me.index.g[g]; return x ? `${g}, Sheet ${x.s}, page ${x.p}` : g; };
-const examTitle = x => `Sheet ${x.step}, Set ${x.set}, Exam ${x.exam}`;
+const setName = set => (set === 'G' ? 'Sheet exam' : 'Set ' + set);
+const examTitle = x => `Sheet ${x.step}, ${setName(x.set)}${x.set === 'G' ? '' : ', Exam'} ${x.exam}`;
 const PRACTICE = 'Practice your weak areas';
 /** Built from the key, so attempts saved under an older wording show today's names too. */
 export const titleOf = a => { const x = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key); return x ? examTitle(x) : a.kind === 'practice' ? PRACTICE : C.newTitle(a.title); };
@@ -33,30 +34,31 @@ export function home() {
     return h('a.cell' + (n ? '.done' : ''), { href: '#/exam/' + x.key, 'aria-label': `${examTitle(x)}, ${plural(x.n, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
       h('i.bub', x.exam), h('span', status(x.key, x.n, n)));
   };
-  const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions' };
+  const setNote = { A: 'Full sheet', B: 'Full sheet again', C: 'Extra questions', G: 'The sheet\'s own questions' };
   const line = (step, set) => {
     const list = me.index.exams.filter(x => x.step === step && x.set === set), all = list.every(x => C.timesTaken(st, x.key));
-    const name = `Sheet ${step}, Set ${set}`, used = list.some(x => C.timesTaken(st, x.key) || draft.get(x.key));
+    const name = `Sheet ${step}, ${setName(set)}`, used = list.some(x => C.timesTaken(st, x.key) || draft.get(x.key));
     const reset = busy(async () => {
-      if (!await ask(`Reset ${name}?`, `এই set-এর সব exam আবার নতুনের মতো হয়ে যাবে, আর এর ভুলগুলো Weak areas থেকে বাদ যাবে।${set === 'A' ? ' এই sheet-এর Personalized exam-ও মুছে যাবে।' : ''} পুরোনো result History-তে থাকবে।`, 'Reset')) return;
+      if (!await ask(`Reset ${name}?`, `এই set-এর সব exam আবার নতুনের মতো হয়ে যাবে, আর এর ভুলগুলো Weak areas থেকে বাদ যাবে।${'AG'.includes(set) ? ` ${setName(set)} থেকে তৈরি Personalized exam-ও মুছে যাবে।` : ''} পুরোনো result History-তে থাকবে।`, 'Reset')) return;
       await resetSet(step, set); toast(`${name} reset`); again();
     });
-    return h('div.line' + (all ? '.done' : ''), h('div.set', h('b', 'Set ' + set), h('small', all ? 'Completed' : setNote[set]),
+    return h('div.line' + (all ? '.done' : ''), h('div.set', h('b', setName(set)), h('small', all ? 'Completed' : setNote[set]),
       used && h('button.link.reset', { type: 'button', 'aria-label': `Reset ${name}`, onclick: reset }, 'Reset')), h('div.cells', list.map(cell)));
   };
-  const personal = step => {
-    const p = personalOf(step);
-    const make = label => h('button.btn.small', { type: 'button', onclick: busy(async () => { await makePersonal(step); again(); }) }, label);
+  const personal = (step, from) => {
+    const p = personalOf(step, from), src = setName(from), taken = s => C.timesTaken(st, 'set:' + s.id);
+    const make = (label, stage) => h('button.btn.small', { type: 'button', onclick: busy(async () => { await makePersonal(step, from, stage); again(); }) }, label);
     const part = s => {
-      const key = 'set:' + s.id, n = C.timesTaken(st, key), size = setItems(s).length;
+      const key = 'set:' + s.id, n = taken(s), size = setItems(s).length;
       return h('a.cell' + (n ? '.done' : ''), { href: '#/set/' + s.id, 'aria-label': `${s.title}, ${plural(size, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'not taken yet'}` },
         h('i.bub', s.auto.part), h('span', status(key, size, n)));
     };
-    const all = p.sets.length > 0 && p.sets.every(s => C.timesTaken(st, 'set:' + s.id));
+    const all = p.sets.length > 0 && !p.due && [...p.sets, ...p.again].every(taken), two = p.again.length > 0;
     return h('div.line.personal' + (all ? '.done' : p.sets.length ? '' : '.later'), h('div.set', h('b', 'Personalized exam'), p.sets.length > 0 && h('small', all ? 'Completed' : 'Your weak rules')),
-      p.sets.length ? h('div', h('div.cells', p.sets.map(part)), p.old && p.ready && p.missed > 0 && h('p', 'Set A আবার দিয়েছ। ', make('Make a new one')))
-        : !p.ready ? h('p', `Set A শেষ হলে ভুলগুলো নিয়ে exam আসবে (${p.done}/${p.total} done)`)
-          : !p.missed ? h('p', 'Set A-তে কোনো ভুল নেই।') : make('Create personalized exam'));
+      p.sets.length ? h('div', two && h('small.round', 'Round 1'), h('div.cells', p.sets.map(part)), two && h('small.round', 'Round 2'), two && h('div.cells', p.again.map(part)),
+        p.due === 2 && make('Create Round 2', 2), p.old && p.missed > 0 && h('p', `${src} আবার দিয়েছ। `, make('Make a new one', 1)))
+        : !p.ready ? h('p', `${src} শেষ হলে ভুলগুলো নিয়ে exam আসবে (${p.done}/${p.total} done)`)
+          : !p.missed ? h('p', `${src}-তে কোনো ভুল নেই।`) : make('Create personalized exam', 1));
   };
   const given = me.sets.filter(s => !s.auto);
   const steps = ['Most important', 'Important', 'Medium', 'If you have time'];
@@ -69,8 +71,10 @@ export function home() {
       return h('li', h('a', { href: '#/set/' + s.id }, h('b', s.title), h('span', `${plural(setItems(s).length, 'question')}, ${n ? 'taken ' + plural(n, 'time') : 'new'}`)));
     }))),
     [1, 2, 3, 4].map(step => h('div.block.step.p' + step, h('h2', `Sheet ${step}`, h('small', steps[step - 1])),
-      line(step, 'A'), personal(step),
-      h('details.more', h('summary', 'More practice: Set B, Set C'), line(step, 'B'), line(step, 'C')))));
+      line(step, 'A'), personal(step, 'A'),
+      // Opens by itself only while a personalized exam inside it is waiting.
+      h('details.more', { open: [...personalOf(step, 'G').sets, ...personalOf(step, 'G').again].some(s => !C.timesTaken(st, 'set:' + s.id)) },
+        h('summary', 'More practice: Sheet exam, Set B, Set C'), line(step, 'G'), personal(step, 'G'), line(step, 'B'), line(step, 'C')))));
 }
 
 // ---------- a question with its answer explained ----------
@@ -148,7 +152,7 @@ function runner({ key, kind, title, qs, back, keep }) {
 export async function exam(key) {
   const x = me.index.exams.find(e => e.key === key);
   if (!x) return missing('এই নামে কোনো exam নেই।');
-  return runner({ key, kind: 'exam', title: examTitle(x), qs: await content('exam_' + key) });
+  return runner({ key, kind: 'exam', title: examTitle(x), qs: x.ids ? await questions(x.ids) : await content('exam_' + key) });
 }
 export async function set(id) {
   const s = me.sets.find(x => x.id === id);
@@ -280,10 +284,11 @@ export async function result(id) {
   const n = again ? C.timesTaken(me.state, a.key) : 0;
   const tabs = h('div.tabs', tab(`ভুল (${wrong.length})`, wrong), tab(`স্কিপ (${skip.length})`, skip), tab(`All (${qs.length})`, qs));
   fill(first);
-  // The last Set A exam of a sheet opens the reader's personalized exam.
-  const from = a.kind === 'exam' && me.index.exams.find(e => e.key === a.key);
-  if (from?.set === 'A') await duePersonal();
-  const next = from?.set === 'A' && personalOf(from.step).sets.find(s => !C.timesTaken(me.state, 'set:' + s.id));
+  // After the last exam of Set A or of the sheet, and after each personalized exam, offer the next personalized one.
+  const src = a.kind === 'exam' ? me.index.exams.find(e => e.key === a.key) : a.kind === 'set' && me.sets.find(s => 'set:' + s.id === a.key)?.auto;
+  const from = src && (a.kind === 'exam' ? src.set : src.from || 'A'), follows = from === 'A' || from === 'G';
+  if (follows) await duePersonal();
+  const p = follows && personalOf(src.step, from), next = p && [...p.sets, ...p.again].find(s => !C.timesTaken(me.state, 'set:' + s.id));
   const wrongG = [...new Set(a.items.filter(i => i.res !== 'r').map(i => i.g))];
   return h('section.result',
     h('div.score',
@@ -291,7 +296,7 @@ export async function result(id) {
       h('h1', `Score: ${a.ok}/${a.total}`),
       h('div.meter', { 'aria-hidden': 'true' }, [['r', a.ok], ['w', a.wrong], ['s', a.skip]].map(([k, x]) => x > 0 && h('i.' + k, { style: `flex:${x}` }))),
       h('div.stats', h('b.r', `ঠিক ${a.ok}`), h('b.w', `ভুল ${a.wrong}`), h('b.s', `স্কিপ ${a.skip}`), h('span', `Time ${clock(a.ms)}`), h('span', day(a.at))),
-      h('div.row', next && h('a.btn.main', { href: '#/set/' + next.id }, 'Start personalized exam'), wrongG.length > 0 && h('a.btn' + (next ? '' : '.main'), { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
+      h('div.row', next && h('a.btn.main', { href: '#/set/' + next.id }, `Start personalized exam${next.auto.stage === 2 ? ', Round 2' : ''}`), wrongG.length > 0 && h('a.btn' + (next ? '' : '.main'), { href: '#/practice/' + wrongG.slice(0, 40).join(',') }, 'Practice these mistakes'), again && h('a.btn', { href: '#/' + again }, 'Retake exam'))),
     worst.length > 0 && h('div.block', h('h2', 'Weakest topics'), h('ul.topics', worst.map(([t, x]) => h('li', h('b', t), h('i', { style: `--w:${x.bad / x.n * 100}%` }), h('span', `${x.bad} of ${x.n}`))))),
     tabs, list);
 }

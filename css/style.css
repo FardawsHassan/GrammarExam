@@ -85,6 +85,7 @@ h1 + .hint { margin-top: .25rem; }
 .cell.done .bub { color: var(--right); }
 .cell.done:hover { box-shadow: inset 0 0 0 1.5px var(--right); }
 .line.done .set small { color: var(--right); font-weight: 600; }
+.round { display: block; color: var(--soft); font-size: .8125rem; } .cells + .round { margin-top: .6rem; }
 /* Nothing to press here yet, so the whole line steps back. */
 .later .set b { font-size: .875rem; font-weight: 400; color: var(--soft); } .step .later { padding-top: .5rem; }
 .personal .cells + p { margin-top: .6rem; } .personal p .btn { margin-left: .35rem; }
